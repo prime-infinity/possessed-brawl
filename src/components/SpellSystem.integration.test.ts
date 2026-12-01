@@ -55,9 +55,12 @@ describe('SpellSystem Integration with GameEngine', () => {
       expect(result.success).toBe(true);
       expect(result.resolution?.blocked).toBe(true);
       expect(result.resolution?.damage).toBe(0);
+      expect(engine.getPlayerWizard().activeShield).toBe(true);
 
+      engine.update(1000);
       const playerHealthAfter = engine.getPlayerWizard().health;
-      expect(playerHealthAfter).toBe(playerHealthBefore); // No damage taken
+      expect(playerHealthAfter).toBe(playerHealthBefore);
+      expect(engine.getPlayerWizard().activeShield).toBe(false);
     });
 
     it('should break shield with Lightning and deal damage', () => {
@@ -98,10 +101,26 @@ describe('SpellSystem Integration with GameEngine', () => {
       });
 
       expect(result.success).toBe(true);
+      expect(result.pending).toBe(true);
       expect(result.resolution?.damage).toBe(11);
+      expect(engine.getAIWizard().health).toBe(aiHealthBefore);
 
+      engine.update(1000);
       const aiHealthAfter = engine.getAIWizard().health;
       expect(aiHealthAfter).toBe(aiHealthBefore - 11);
+    });
+
+    it('should delay AI Fireball damage until impact', () => {
+      const playerHealthBefore = engine.getPlayerWizard().health;
+
+      const result = engine.castAISpell(SpellType.FIREBALL);
+
+      expect(result.success).toBe(true);
+      expect(result.pending).toBe(true);
+      expect(engine.getPlayerWizard().health).toBe(playerHealthBefore);
+
+      engine.update(1000);
+      expect(engine.getPlayerWizard().health).toBe(playerHealthBefore - 11);
     });
 
     it('should deal Lightning damage when no shield', () => {
@@ -132,9 +151,13 @@ describe('SpellSystem Integration with GameEngine', () => {
       });
 
       expect(result.success).toBe(true);
+      expect(result.pending).toBe(true);
       expect(result.resolution?.damage).toBe(8);
       expect(result.resolution?.frostApplied).toBe(true);
+      expect(engine.getAIWizard().health).toBe(aiHealthBefore);
+      expect(engine.getAIWizard().frostSlowed).toBe(false);
 
+      engine.update(1000);
       const aiHealthAfter = engine.getAIWizard().health;
       expect(aiHealthAfter).toBe(aiHealthBefore - 8);
       
@@ -210,6 +233,9 @@ describe('SpellSystem Integration with GameEngine', () => {
         timestamp: Date.now()
       });
 
+      expect(engine.getState().playerCombo).toBe(0);
+      engine.update(1000);
+
       const state = engine.getState();
       expect(state.playerCombo).toBe(1);
       expect(state.aiCombo).toBe(0);
@@ -224,18 +250,23 @@ describe('SpellSystem Integration with GameEngine', () => {
         timestamp: Date.now()
       });
 
+      expect(engine.getState().playerCombo).toBe(0);
+      engine.update(1000);
       expect(engine.getState().playerCombo).toBe(1);
+      engine.update(150);
 
       // AI casts Shield
       engine.castAISpell(SpellType.SHIELD);
 
-      // Player's Fireball is blocked
+      // Player's next Fireball is blocked when it reaches the shield.
       engine.castPlayerSpell({
         type: SpellType.FIREBALL,
         confidence: 1.0,
         matchScore: 0.0,
         timestamp: Date.now()
       });
+      expect(engine.getState().playerCombo).toBe(1);
+      engine.update(1000);
 
       const state = engine.getState();
       expect(state.playerCombo).toBe(0);

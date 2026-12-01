@@ -86,7 +86,18 @@ describe('Renderer - Stage 2 Features (Task 17)', () => {
     }
   });
 
-  describe('Task 17.1: Stick figure wizards', () => {
+  describe('Haunted scene framing', () => {
+    it('should fit the full 16:9 scene without cropping', () => {
+      const image = { complete: true, naturalWidth: 1600, naturalHeight: 900 };
+      (renderer as any).art.background = image;
+
+      renderer.drawHauntedHouseBackground();
+
+      expect(mockContext.drawImage).toHaveBeenCalledWith(image, 0, 75, 800, 450);
+    });
+  });
+
+  describe('Task 17.1: Illustrated wizards', () => {
     it('should have drawWizards method', () => {
       expect(renderer.drawWizards).toBeDefined();
       expect(typeof renderer.drawWizards).toBe('function');

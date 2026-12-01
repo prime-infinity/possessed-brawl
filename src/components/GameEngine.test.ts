@@ -272,9 +272,12 @@ describe('GameEngine', () => {
         timestamp: Date.now()
       });
       
-      // Update for 1 second to complete animation
+      // Impact happens at one second, then the final frame lingers briefly.
       engine.update(1000);
-      
+      expect(engine.getPlayerWizard().currentCast).toBe(SpellType.FIREBALL);
+      expect(engine.getPlayerWizard().castAnimation).toBe(1);
+
+      engine.update(150);
       expect(engine.getPlayerWizard().currentCast).toBe(null);
       expect(engine.getPlayerWizard().castAnimation).toBe(0);
     });

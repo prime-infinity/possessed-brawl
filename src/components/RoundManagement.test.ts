@@ -161,6 +161,7 @@ describe('Scoring System', () => {
       
       // Cast a damaging spell (requires enough mana)
       gameEngine.castPlayerSpell({ type: SpellType.FIREBALL, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
+      gameEngine.update(1000);
       
       expect(gameEngine.getPlayerScore()).toBeGreaterThan(initialScore);
     });
@@ -169,6 +170,7 @@ describe('Scoring System', () => {
       const initialScore = gameEngine.getPlayerScore();
       
       gameEngine.castPlayerSpell({ type: SpellType.FIREBALL, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
+      gameEngine.update(1000);
       
       expect(gameEngine.getPlayerScore()).toBe(initialScore + 10); // hitPoints = 10
     });
@@ -181,6 +183,7 @@ describe('Scoring System', () => {
       
       // Player casts fireball (should be blocked)
       gameEngine.castPlayerSpell({ type: SpellType.FIREBALL, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
+      gameEngine.update(1000);
       
       // Player should not get points for blocked spell
       expect(gameEngine.getPlayerScore()).toBe(initialScore);
@@ -203,66 +206,64 @@ describe('Scoring System', () => {
   });
 
   describe('Combo System', () => {
-    it('should track combo count on consecutive hits', () => {
+    it('should track combo count on consecutive impacts', () => {
       expect(gameEngine.getPlayerCombo()).toBe(0);
-      
+
       gameEngine.castPlayerSpell({ type: SpellType.FIREBALL, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
+      gameEngine.update(1150);
       expect(gameEngine.getPlayerCombo()).toBe(1);
-      
+
       gameEngine.castPlayerSpell({ type: SpellType.LIGHTNING, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
+      gameEngine.update(1150);
       expect(gameEngine.getPlayerCombo()).toBe(2);
-      
+
       gameEngine.castPlayerSpell({ type: SpellType.FROST, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
+      gameEngine.update(1000);
       expect(gameEngine.getPlayerCombo()).toBe(3);
     });
 
-    it('should apply combo multiplier to points', () => {
-      // First hit: 10 points (1x multiplier)
+    it('should apply combo multiplier at impact', () => {
       gameEngine.castPlayerSpell({ type: SpellType.FIREBALL, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
-      const scoreAfterFirst = gameEngine.getPlayerScore();
-      expect(scoreAfterFirst).toBe(10);
-      
-      // Second hit: 12 points (1.2x multiplier = 1 + 1 * 0.2)
+      gameEngine.update(1150);
+      expect(gameEngine.getPlayerScore()).toBe(10);
+
       gameEngine.castPlayerSpell({ type: SpellType.LIGHTNING, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
-      const scoreAfterSecond = gameEngine.getPlayerScore();
-      expect(scoreAfterSecond).toBe(10 + 12);
-      
-      // Third hit: 14 points (1.4x multiplier = 1 + 2 * 0.2)
+      gameEngine.update(1150);
+      expect(gameEngine.getPlayerScore()).toBe(10 + 12);
+
       gameEngine.castPlayerSpell({ type: SpellType.FROST, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
-      const scoreAfterThird = gameEngine.getPlayerScore();
-      expect(scoreAfterThird).toBe(10 + 12 + 14);
+      gameEngine.update(1000);
+      expect(gameEngine.getPlayerScore()).toBe(10 + 12 + 14);
     });
 
-    it('should reset combo on blocked spell', () => {
-      // Build up combo
+    it('should reset combo when a travelling spell hits a shield', () => {
       gameEngine.castPlayerSpell({ type: SpellType.FIREBALL, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
+      gameEngine.update(1150);
       gameEngine.castPlayerSpell({ type: SpellType.LIGHTNING, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
+      gameEngine.update(1150);
       expect(gameEngine.getPlayerCombo()).toBe(2);
-      
-      // AI casts shield
+
       gameEngine.castAISpell(SpellType.SHIELD);
-      
-      // Player's fireball is blocked
       gameEngine.castPlayerSpell({ type: SpellType.FIREBALL, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
-      
+      gameEngine.update(1000);
+
       expect(gameEngine.getPlayerCombo()).toBe(0);
     });
 
     it('should track separate combos for player and AI', () => {
-      // Player combo
       gameEngine.castPlayerSpell({ type: SpellType.FIREBALL, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
+      gameEngine.update(1150);
       expect(gameEngine.getPlayerCombo()).toBe(1);
       expect(gameEngine.getAICombo()).toBe(0);
-      
-      // AI combo
+
       gameEngine.castAISpell(SpellType.LIGHTNING);
-      expect(gameEngine.getPlayerCombo()).toBe(0); // Reset when AI hits
+      expect(gameEngine.getPlayerCombo()).toBe(0);
       expect(gameEngine.getAICombo()).toBe(1);
-      
-      // Player starts new combo
+
       gameEngine.castPlayerSpell({ type: SpellType.FROST, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
+      gameEngine.update(1000);
       expect(gameEngine.getPlayerCombo()).toBe(1);
-      expect(gameEngine.getAICombo()).toBe(0); // Reset when player hits
+      expect(gameEngine.getAICombo()).toBe(0);
     });
   });
 

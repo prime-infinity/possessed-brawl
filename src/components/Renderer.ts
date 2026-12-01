@@ -149,6 +149,7 @@ export class Renderer {
     aiIdle: this.createArtImage('/assets/wizard-ai-idle.svg'),
     aiCast: this.createArtImage('/assets/wizard-ai-cast.svg')
   };
+  private currentBackgroundSrc = '/assets/haunted-grand-hall.svg';
   
   /**
    * Load one generated SVG asset.
@@ -158,6 +159,15 @@ export class Renderer {
     image.decoding = 'async';
     image.src = src;
     return image;
+  }
+
+  /**
+   * Select the scene used behind every duel frame.
+   */
+  public setBackground(src: string): void {
+    if (src === this.currentBackgroundSrc) return;
+    this.currentBackgroundSrc = src;
+    this.art.background = this.createArtImage(src);
   }
 
   /**
@@ -1188,28 +1198,25 @@ export class Renderer {
   }
   
   /**
-   * Draw the haunted grand hall behind the duel.
+   * Draw the complete haunted scene behind the duel.
    */
   public drawHauntedHouseBackground(): void {
     const image = this.art.background;
 
     if (image.complete && image.naturalWidth > 0) {
-      const scale = Math.max(this.width / image.naturalWidth, this.height / image.naturalHeight);
-      const sourceWidth = this.width / scale;
-      const sourceHeight = this.height / scale;
-      const sourceX = (image.naturalWidth - sourceWidth) / 2;
-      const sourceY = (image.naturalHeight - sourceHeight) / 2;
-      this.ctx.drawImage(
-        image,
-        sourceX,
-        sourceY,
-        sourceWidth,
-        sourceHeight,
-        0,
-        0,
-        this.width,
-        this.height
-      );
+      // Every generated scene uses a 1600×900 viewBox.
+      // Fit the whole image instead of cropping it like background-size: cover.
+      const sceneWidth = 1600;
+      const sceneHeight = 900;
+      const scale = Math.min(this.width / sceneWidth, this.height / sceneHeight);
+      const drawWidth = sceneWidth * scale;
+      const drawHeight = sceneHeight * scale;
+      const drawX = (this.width - drawWidth) / 2;
+      const drawY = (this.height - drawHeight) / 2;
+
+      this.ctx.fillStyle = '#070912';
+      this.ctx.fillRect(0, 0, this.width, this.height);
+      this.ctx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
     } else {
       this.drawProceduralHauntedHall();
     }

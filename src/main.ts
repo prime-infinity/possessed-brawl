@@ -17,6 +17,7 @@ import { GestureRecognizer } from './components/GestureRecognizer';
 import { GameEngine, MatchState } from './components/GameEngine';
 import { SpellSystem } from './components/SpellSystem';
 import { AIWizard } from './components/AIWizard';
+import { HauntedScene, pickRandomHauntedScene } from './config/hauntedScenes';
 import { Landmarks, BaselineData, MoveType, DetectedMove, RecognizedSpell, OffHandState, WandHand, Stroke, SpellType } from './types';
 
 /**
@@ -92,6 +93,7 @@ export class Application {
   
   // Stage 2 game state
   private inGameplayMode: boolean = false;
+  private currentScene: HauntedScene = pickRandomHauntedScene();
   
   // Timing
   private lastFrameTime: number = 0;
@@ -134,6 +136,7 @@ export class Application {
     this.calibrator = new Calibrator();
     this.calibrationUI = new CalibrationUI({ canvas: this.canvas });
     this.renderer = new Renderer({ canvas: this.canvas });
+    this.applyScene(this.currentScene);
     
     // Create performance warning UI element
     this.createPerformanceWarningUI();
@@ -142,6 +145,22 @@ export class Application {
     this.setupEventHandlers();
     
     console.log('Spell Duel - Application initialized');
+  }
+
+  /**
+   * Apply one haunted scene to menus and combat.
+   */
+  private applyScene(scene: HauntedScene): void {
+    this.currentScene = scene;
+    this.renderer.setBackground(scene.asset);
+    document.documentElement.style.setProperty('--scene-background', `url("${scene.asset}")`);
+  }
+
+  /**
+   * Pick a different scene for the next round.
+   */
+  private randomizeScene(): void {
+    this.applyScene(pickRandomHauntedScene(this.currentScene.id));
   }
 
   /**
@@ -1373,8 +1392,9 @@ export class Application {
     if (playAgainBtn) {
       playAgainBtn.addEventListener('click', () => {
         roundEndOverlay.remove();
-        // Restart the round
+        // Restart the round with a different haunted scene.
         if (this.gameEngine) {
+          this.randomizeScene();
           this.gameEngine.startRound();
         }
       });
@@ -1588,6 +1608,9 @@ export class Application {
     // Clear the visible canvas using logical CSS pixels.
     const canvasSize = this.renderer.getDimensions();
     ctx.clearRect(0, 0, canvasSize.width, canvasSize.height);
+
+    // Keep the selected haunted scene behind practice and combat.
+    this.renderer.drawHauntedHouseBackground();
     
     // Draw skeleton
     this.drawSkeleton(ctx);

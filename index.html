@@ -291,13 +291,14 @@
       --ui-border: rgba(145, 232, 255, 0.38);
       --ui-radius: 16px;
       --ui-shadow: 0 24px 70px rgba(0, 0, 0, 0.58);
+      --scene-background: url('/assets/haunted-grand-hall.svg');
     }
 
     #loading-screen {
       isolation: isolate;
       background:
         linear-gradient(rgba(4, 7, 14, 0.48), rgba(4, 7, 14, 0.78)),
-        url('/assets/haunted-grand-hall.svg') center / cover no-repeat;
+        var(--scene-background) center / cover no-repeat;
     }
 
     #loading-screen::before {

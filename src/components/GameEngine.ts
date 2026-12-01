@@ -60,8 +60,15 @@ export interface CastResult {
   success: boolean;
   spell: SpellType;
   manaCost: number;
-  reason?: string;  // If failed: "insufficient mana", "on cooldown", etc.
-  resolution?: SpellResolution;  // Spell resolution details (if successful)
+  reason?: string;  // If failed: "insufficient mana", "already casting", etc.
+  resolution?: SpellResolution;  // Resolution applied now or at impact
+  pending?: boolean;             // Travelling spell has not reached its target
+}
+
+interface PendingSpellImpact {
+  caster: 'player' | 'ai';
+  spell: SpellType;
+  resolution: SpellResolution;
 }
 
 /**
@@ -105,6 +112,8 @@ export class GameEngine {
   private state: GameState;
   private config: GameConfig;
   private spellSystem: SpellSystem;
+  private pendingPlayerImpact: PendingSpellImpact | null = null;
+  private pendingAIImpact: PendingSpellImpact | null = null;
 
   constructor() {
     this.config = DEFAULT_GAME_CONFIG;
@@ -119,6 +128,8 @@ export class GameEngine {
   public initialize(config: Partial<GameConfig> = {}): void {
     this.config = { ...DEFAULT_GAME_CONFIG, ...config };
     this.state = this.createInitialState();
+    this.pendingPlayerImpact = null;
+    this.pendingAIImpact = null;
   }
 
   /**
@@ -174,22 +185,40 @@ export class GameEngine {
     this.updateMana(this.state.playerWizard, deltaTime);
     this.updateMana(this.state.aiWizard, deltaTime);
 
-    // Update cast animations
-    if (this.state.playerWizard.currentCast !== null) {
-      this.state.playerWizard.castAnimation += deltaTime / 1000;
-      if (this.state.playerWizard.castAnimation >= 1) {
-        this.state.playerWizard.currentCast = null;
-        this.state.playerWizard.castAnimation = 0;
-      }
+    // Update cast animations and settle travelling spells on impact.
+    this.updateCastAnimation('player', this.state.playerWizard, deltaTime);
+    this.updateCastAnimation('ai', this.state.aiWizard, deltaTime);
+  }
+
+  private updateCastAnimation(
+    caster: 'player' | 'ai',
+    wizard: WizardState,
+    deltaTime: number
+  ): void {
+    if (wizard.currentCast === null) return;
+
+    wizard.castAnimation += deltaTime / 1000;
+
+    if (wizard.castAnimation >= 1) {
+      wizard.castAnimation = Math.min(wizard.castAnimation, 1.15);
+      this.settlePendingImpact(caster);
     }
 
-    if (this.state.aiWizard.currentCast !== null) {
-      this.state.aiWizard.castAnimation += deltaTime / 1000;
-      if (this.state.aiWizard.castAnimation >= 1) {
-        this.state.aiWizard.currentCast = null;
-        this.state.aiWizard.castAnimation = 0;
-      }
+    // Hold the impact frame briefly before returning to idle.
+    if (wizard.castAnimation >= 1.15) {
+      wizard.currentCast = null;
+      wizard.castAnimation = 0;
     }
+  }
+
+  private settlePendingImpact(caster: 'player' | 'ai'): void {
+    const pending = caster === 'player' ? this.pendingPlayerImpact : this.pendingAIImpact;
+    if (!pending) return;
+
+    if (caster === 'player') this.pendingPlayerImpact = null;
+    else this.pendingAIImpact = null;
+
+    this.applyResolution(pending.caster, pending.resolution);
   }
 
   /**
@@ -208,23 +237,13 @@ export class GameEngine {
    * **Validates: Requirements 15.1-15.2, 16.1-16.6, 19.1-19.3**
    */
   public castPlayerSpell(spell: RecognizedSpell): CastResult {
-    const result = this.castSpell(this.state.playerWizard, this.state.aiWizard, spell.type);
-    
-    // Update combo tracking and scoring
-    if (result.success && result.resolution && result.resolution.damage > 0) {
-      // Successful hit - award points with combo multiplier
-      this.state.playerCombo++;
-      this.state.aiCombo = 0;
-      
-      // Calculate points with combo multiplier
-      const comboMultiplier = 1 + (this.state.playerCombo - 1) * this.config.comboMultiplier;
-      const points = Math.floor(this.config.hitPoints * comboMultiplier);
-      this.state.playerScore += points;
-    } else if (!result.success || (result.resolution && result.resolution.blocked)) {
-      // Miss or blocked - reset player combo
-      this.state.playerCombo = 0;
-    }
-    
+    const result = this.castSpell(
+      'player',
+      this.state.playerWizard,
+      this.state.aiWizard,
+      spell.type
+    );
+    if (!result.success) this.updateCombatRewards('player', result);
     return result;
   }
 
@@ -233,35 +252,36 @@ export class GameEngine {
    * **Validates: Requirements 15.1-15.2, 16.1-16.6, 19.1-19.3**
    */
   public castAISpell(spellType: SpellType): CastResult {
-    const result = this.castSpell(this.state.aiWizard, this.state.playerWizard, spellType);
-    
-    // Update combo tracking and scoring
-    if (result.success && result.resolution && result.resolution.damage > 0) {
-      // Successful hit - award points with combo multiplier
-      this.state.aiCombo++;
-      this.state.playerCombo = 0;
-      
-      // Calculate points with combo multiplier
-      const comboMultiplier = 1 + (this.state.aiCombo - 1) * this.config.comboMultiplier;
-      const points = Math.floor(this.config.hitPoints * comboMultiplier);
-      this.state.aiScore += points;
-    } else if (!result.success || (result.resolution && result.resolution.blocked)) {
-      // Miss or blocked - reset AI combo
-      this.state.aiCombo = 0;
-    }
-    
+    const result = this.castSpell(
+      'ai',
+      this.state.aiWizard,
+      this.state.playerWizard,
+      spellType
+    );
+    if (!result.success) this.updateCombatRewards('ai', result);
     return result;
   }
 
   /**
-   * Internal spell casting logic with spell resolution
-   * **Validates: Requirements 14.7-14.8, 15.1-15.2, 16.1-16.6**
+   * Start a cast now, then settle travelling spells at impact.
    */
-  private castSpell(attacker: WizardState, defender: WizardState, spellType: SpellType): CastResult {
-    // Get mana cost from spell system
+  private castSpell(
+    caster: 'player' | 'ai',
+    attacker: WizardState,
+    defender: WizardState,
+    spellType: SpellType
+  ): CastResult {
     const manaCost = this.spellSystem.getManaCost(spellType);
 
-    // Check if wizard has enough mana
+    if (attacker.currentCast !== null) {
+      return {
+        success: false,
+        spell: spellType,
+        manaCost,
+        reason: 'already casting'
+      };
+    }
+
     if (attacker.mana < manaCost) {
       return {
         success: false,
@@ -271,54 +291,84 @@ export class GameEngine {
       };
     }
 
-    // Deduct mana
-    attacker.mana -= manaCost;
-    attacker.mana = Math.max(attacker.mana, 0);
-
-    // Set current cast for animation
+    attacker.mana = Math.max(0, attacker.mana - manaCost);
     attacker.currentCast = spellType;
     attacker.castAnimation = 0;
 
-    // Resolve spell effects using spell system
     const resolution = this.spellSystem.resolveSpell(spellType, attacker, defender);
-    
-    // Apply resolution effects
-    if (resolution.shieldActivated) {
-      attacker.activeShield = true;
+    const travelsToTarget = spellType === SpellType.FIREBALL || spellType === SpellType.FROST;
+
+    if (travelsToTarget) {
+      const pending: PendingSpellImpact = { caster, spell: spellType, resolution };
+      if (caster === 'player') this.pendingPlayerImpact = pending;
+      else this.pendingAIImpact = pending;
+
+      return {
+        success: true,
+        spell: spellType,
+        manaCost,
+        resolution,
+        pending: true
+      };
     }
-    
-    if (resolution.blocked) {
-      // Shield blocked the attack, deactivate shield
-      defender.activeShield = false;
-    }
-    
-    if (resolution.shieldBroken) {
-      // Shield was broken
-      defender.activeShield = false;
-    }
-    
-    if (resolution.frostApplied) {
-      // Apply frost slow
-      defender.frostSlowed = true;
-    }
-    
-    if (resolution.damage > 0) {
-      // Apply damage
-      defender.health -= resolution.damage;
-      defender.health = Math.max(defender.health, 0);
-      
-      // Check for knockout
-      if (defender.health <= 0) {
-        this.endRound();
-      }
-    }
-    
+
+    // Lightning and Shield resolve immediately.
+    this.applyResolution(caster, resolution);
     return {
       success: true,
       spell: spellType,
       manaCost,
-      resolution
+      resolution,
+      pending: false
     };
+  }
+
+  private applyResolution(caster: 'player' | 'ai', resolution: SpellResolution): void {
+    const attacker = caster === 'player' ? this.state.playerWizard : this.state.aiWizard;
+    const defender = caster === 'player' ? this.state.aiWizard : this.state.playerWizard;
+
+    if (resolution.shieldActivated) attacker.activeShield = true;
+    if (resolution.blocked || resolution.shieldBroken) defender.activeShield = false;
+    if (resolution.frostApplied) defender.frostSlowed = true;
+
+    if (resolution.damage > 0) {
+      defender.health = Math.max(0, defender.health - resolution.damage);
+      if (defender.health <= 0) this.endRound();
+    }
+
+    this.updateCombatRewards(caster, {
+      success: true,
+      spell: attacker.currentCast ?? SpellType.SHIELD,
+      manaCost: 0,
+      resolution
+    });
+  }
+
+  private updateCombatRewards(caster: 'player' | 'ai', result: CastResult): void {
+    const resolution = result.resolution;
+    const dealtDamage = result.success && resolution && resolution.damage > 0;
+    const wasBlocked = resolution?.blocked === true;
+
+    if (caster === 'player') {
+      if (dealtDamage) {
+        this.state.playerCombo++;
+        this.state.aiCombo = 0;
+        const multiplier = 1 + (this.state.playerCombo - 1) * this.config.comboMultiplier;
+        this.state.playerScore += Math.floor(this.config.hitPoints * multiplier);
+      } else if (!result.success || wasBlocked) {
+        this.state.playerCombo = 0;
+      }
+      return;
+    }
+
+    if (dealtDamage) {
+      this.state.aiCombo++;
+      this.state.playerCombo = 0;
+      const multiplier = 1 + (this.state.aiCombo - 1) * this.config.comboMultiplier;
+      this.state.aiScore += Math.floor(this.config.hitPoints * multiplier);
+    } else if (!result.success || wasBlocked) {
+      this.state.aiCombo = 0;
+    }
   }
 
   /**
@@ -387,6 +437,12 @@ export class GameEngine {
    * **Validates: Requirement 18.1**
    */
   public startRound(): void {
+    this.pendingPlayerImpact = null;
+    this.pendingAIImpact = null;
+    this.state.playerWizard.currentCast = null;
+    this.state.playerWizard.castAnimation = 0;
+    this.state.aiWizard.currentCast = null;
+    this.state.aiWizard.castAnimation = 0;
     this.state.matchState = MatchState.FIGHTING;
     this.state.roundTimer = this.config.roundDuration;
   }
