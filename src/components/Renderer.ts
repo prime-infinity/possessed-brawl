@@ -1100,15 +1100,6 @@ export class Renderer {
     
     this.ctx.fillText(spell.type, centerX, centerY);
     
-    // Confidence percentage
-    this.ctx.font = '14px monospace';
-    this.ctx.fillStyle = '#ffffff';
-    this.ctx.fillText(
-      `${(spell.confidence * 100).toFixed(1)}% confidence`,
-      centerX,
-      centerY + 25
-    );
-    
     this.ctx.restore();
   }
   

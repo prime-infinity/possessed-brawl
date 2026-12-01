@@ -470,93 +470,149 @@ export class Application {
     // Draw stick figure on canvas
     const canvas = overlay.querySelector('#instruction-canvas') as HTMLCanvasElement;
     if (canvas) {
-      this.drawInstructionStickFigure(canvas);
+      this.drawInstructionPoseGuide(canvas);
     }
   }
 
   /**
-   * Draw stick figure with both hands raised (waist-up only)
+   * Draw a polished waist-up pose guide with both hands raised.
    */
-  private drawInstructionStickFigure(canvas: HTMLCanvasElement): void {
+  private drawInstructionPoseGuide(canvas: HTMLCanvasElement): void {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     
     const centerX = canvas.width / 2;
-    const centerY = canvas.height / 2 + 20; // Shift down slightly
-    const scale = 70;
-    
-    ctx.strokeStyle = '#00ff41';
-    ctx.fillStyle = '#00ff41';
-    ctx.lineWidth = 4;
+    const centerY = canvas.height / 2 + 24;
+
+    const background = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    background.addColorStop(0, '#101c32');
+    background.addColorStop(1, '#172d43');
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    this.drawCoachPose(
+      ctx,
+      centerX,
+      centerY,
+      76,
+      { x: centerX + 48, y: centerY - 80 },
+      true
+    );
+
+    ctx.fillStyle = '#dff8ff';
+    ctx.font = '700 13px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('KEEP BOTH HANDS IN VIEW', centerX, 24);
+    ctx.fillStyle = '#79d9ff';
+    ctx.font = '600 11px Arial';
+    ctx.fillText('OFF HAND', centerX - 72, 64);
+    ctx.fillStyle = '#ffd978';
+    ctx.fillText('WAND HAND', centerX + 72, 64);
+  }
+
+  /**
+   * Draw a filled motion-coach avatar instead of a stick figure.
+   */
+  private drawCoachPose(
+    ctx: CanvasRenderingContext2D,
+    centerX: number,
+    centerY: number,
+    scale: number,
+    wandPosition: { x: number; y: number },
+    bothHandsRaised: boolean = false
+  ): void {
+    ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    
-    // Head
-    const headRadius = scale * 0.2;
+
+    const shoulderY = centerY - scale * 0.38;
+    const leftShoulder = { x: centerX - scale * 0.34, y: shoulderY };
+    const rightShoulder = { x: centerX + scale * 0.34, y: shoulderY };
+    const leftHand = { x: centerX - scale * 0.58, y: centerY - scale * 0.96 };
+    const rightHand = bothHandsRaised
+      ? { x: centerX + scale * 0.58, y: centerY - scale * 0.96 }
+      : wandPosition;
+
+    // Soft body glow.
+    const aura = ctx.createRadialGradient(centerX, centerY, 4, centerX, centerY, scale * 1.05);
+    aura.addColorStop(0, 'rgba(70, 184, 255, 0.2)');
+    aura.addColorStop(1, 'rgba(70, 184, 255, 0)');
+    ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(centerX, centerY - scale * 1.2, headRadius, 0, Math.PI * 2);
-    ctx.stroke();
-    
-    // Torso (body line)
-    const shoulderY = centerY - scale * 0.9;
-    const hipY = centerY + scale * 0.2;
-    ctx.beginPath();
-    ctx.moveTo(centerX, shoulderY);
-    ctx.lineTo(centerX, hipY);
-    ctx.stroke();
-    
-    // Shoulders line
-    const shoulderHalfWidth = scale * 0.5;
-    ctx.beginPath();
-    ctx.moveTo(centerX - shoulderHalfWidth, shoulderY);
-    ctx.lineTo(centerX + shoulderHalfWidth, shoulderY);
-    ctx.stroke();
-    
-    // LEFT ARM - RAISED (OFF-HAND)
-    const leftShoulderX = centerX - shoulderHalfWidth;
-    const leftElbowX = centerX - scale * 0.6;
-    const leftElbowY = centerY - scale * 0.6;
-    const leftWristX = centerX - scale * 0.65;
-    const leftWristY = centerY - scale * 1.1;  // Raised above shoulder
-    
-    ctx.beginPath();
-    ctx.moveTo(leftShoulderX, shoulderY);
-    ctx.lineTo(leftElbowX, leftElbowY);
-    ctx.lineTo(leftWristX, leftWristY);
-    ctx.stroke();
-    
-    // LEFT HAND - glowing circle
-    ctx.shadowBlur = 15;
-    ctx.shadowColor = 'rgba(0, 191, 255, 0.8)';
-    ctx.fillStyle = 'rgba(0, 191, 255, 0.6)';
-    ctx.beginPath();
-    ctx.arc(leftWristX, leftWristY, 14, 0, Math.PI * 2);
+    ctx.arc(centerX, centerY, scale * 1.05, 0, Math.PI * 2);
     ctx.fill();
-    ctx.shadowBlur = 0;
-    
-    // RIGHT ARM - RAISED (WAND HAND)
-    const rightShoulderX = centerX + shoulderHalfWidth;
-    const rightElbowX = centerX + scale * 0.6;
-    const rightElbowY = centerY - scale * 0.6;
-    const rightWristX = centerX + scale * 0.65;
-    const rightWristY = centerY - scale * 1.1;  // Raised above shoulder
-    
-    ctx.strokeStyle = '#00ff41';
-    ctx.fillStyle = '#00ff41';
+
+    // Torso silhouette.
+    const torso = ctx.createLinearGradient(centerX, centerY - scale, centerX, centerY + scale);
+    torso.addColorStop(0, '#5f87a8');
+    torso.addColorStop(1, '#203c5c');
+    ctx.fillStyle = torso;
+    ctx.strokeStyle = '#91c8e5';
+    ctx.lineWidth = Math.max(2, scale * 0.045);
     ctx.beginPath();
-    ctx.moveTo(rightShoulderX, shoulderY);
-    ctx.lineTo(rightElbowX, rightElbowY);
-    ctx.lineTo(rightWristX, rightWristY);
-    ctx.stroke();
-    
-    // RIGHT HAND - glowing circle
-    ctx.shadowBlur = 15;
-    ctx.shadowColor = 'rgba(255, 215, 0, 0.8)';
-    ctx.fillStyle = 'rgba(255, 215, 0, 0.6)';
-    ctx.beginPath();
-    ctx.arc(rightWristX, rightWristY, 14, 0, Math.PI * 2);
+    ctx.roundRect(
+      centerX - scale * 0.42,
+      centerY - scale * 0.43,
+      scale * 0.84,
+      scale * 1.02,
+      scale * 0.3
+    );
     ctx.fill();
-    ctx.shadowBlur = 0;
+    ctx.stroke();
+
+    // Head and neck.
+    ctx.fillStyle = '#a9c8d8';
+    ctx.strokeStyle = '#d9f3ff';
+    ctx.lineWidth = Math.max(2, scale * 0.035);
+    ctx.beginPath();
+    ctx.arc(centerX, centerY - scale * 0.78, scale * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const drawArm = (
+      shoulder: { x: number; y: number },
+      hand: { x: number; y: number },
+      color: string,
+      glow: string
+    ) => {
+      const elbow = {
+        x: shoulder.x + (hand.x - shoulder.x) * 0.46,
+        y: shoulder.y + (hand.y - shoulder.y) * 0.42 + scale * 0.08
+      };
+      ctx.strokeStyle = '#162c44';
+      ctx.lineWidth = Math.max(12, scale * 0.2);
+      ctx.beginPath();
+      ctx.moveTo(shoulder.x, shoulder.y);
+      ctx.lineTo(elbow.x, elbow.y);
+      ctx.lineTo(hand.x, hand.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(7, scale * 0.12);
+      ctx.beginPath();
+      ctx.moveTo(shoulder.x, shoulder.y);
+      ctx.lineTo(elbow.x, elbow.y);
+      ctx.lineTo(hand.x, hand.y);
+      ctx.stroke();
+
+      ctx.shadowBlur = Math.max(8, scale * 0.16);
+      ctx.shadowColor = glow;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(hand.x, hand.y, Math.max(6, scale * 0.1), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    };
+
+    drawArm(leftShoulder, leftHand, '#55cfff', 'rgba(85, 207, 255, 0.9)');
+    drawArm(rightShoulder, rightHand, '#ffd36a', 'rgba(255, 211, 106, 0.9)');
+
+    // Chest marker helps the player read body direction.
+    ctx.fillStyle = '#ccefff';
+    ctx.beginPath();
+    ctx.arc(centerX, centerY - scale * 0.08, scale * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   /**
@@ -640,85 +696,111 @@ export class Application {
     const animate = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       
-      const centerX = canvas.width / 2;
-      const centerY = canvas.height / 2;
-      const scale = 50;
-      
-      // Draw stick figure
-      ctx.strokeStyle = '#00bfff';
-      ctx.fillStyle = '#00bfff';
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      
-      // Head
-      ctx.beginPath();
-      ctx.arc(centerX - 100, centerY - scale * 1.2, scale * 0.25, 0, Math.PI * 2);
-      ctx.stroke();
-      
-      // Torso
-      const shoulderY = centerY - scale * 0.9;
-      ctx.beginPath();
-      ctx.moveTo(centerX - 100, shoulderY);
-      ctx.lineTo(centerX - 100, centerY + scale * 0.3);
-      ctx.stroke();
-      
-      // Shoulders
-      ctx.beginPath();
-      ctx.moveTo(centerX - 100 - scale * 0.6, shoulderY);
-      ctx.lineTo(centerX - 100 + scale * 0.6, shoulderY);
-      ctx.stroke();
-      
-      // LEFT ARM - RAISED (OFF-HAND)
-      const leftWristY = shoulderY - scale * 0.6;
-      ctx.strokeStyle = '#00bfff';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(centerX - 100 - scale * 0.6, shoulderY);
-      ctx.lineTo(centerX - 100 - scale * 0.7, shoulderY - scale * 0.3);
-      ctx.lineTo(centerX - 100 - scale * 0.75, leftWristY);
-      ctx.stroke();
-      
-      // Left hand glow
-      ctx.fillStyle = 'rgba(0, 191, 255, 0.6)';
-      ctx.beginPath();
-      ctx.arc(centerX - 100 - scale * 0.75, leftWristY, 10, 0, Math.PI * 2);
-      ctx.fill();
-      
-      // RIGHT ARM - DRAWING (animate)
-      ctx.strokeStyle = '#ffd700';
-      ctx.lineWidth = 4;
       const progress = frame / totalFrames;
-      
-      // Draw trail for wand hand
-      ctx.strokeStyle = 'rgba(255, 215, 0, 0.8)';
-      ctx.lineWidth = 3;
-      this.drawAnimatedGestureTrail(ctx, spell, progress, centerX + 50, centerY);
-      
-      // Draw wand hand position
-      const wandPos = this.getWandPositionForProgress(spell, progress, centerX + 50, centerY, 60);
-      
-      ctx.strokeStyle = '#ffd700';
-      ctx.lineWidth = 4;
+      const avatarX = 215;
+      const avatarY = 182;
+      const gestureX = 327;
+      const gestureY = 158;
+      const gestureSize = 46;
+
+      const background = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      background.addColorStop(0, '#0d1829');
+      background.addColorStop(1, '#17344a');
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Calm guide grid makes the motion easier to read.
+      ctx.strokeStyle = 'rgba(138, 213, 245, 0.08)';
+      ctx.lineWidth = 1;
+      for (let x = 20; x < canvas.width; x += 30) {
+        ctx.beginPath();
+        ctx.moveTo(x, 20);
+        ctx.lineTo(x, canvas.height - 42);
+        ctx.stroke();
+      }
+      for (let y = 20; y < canvas.height - 42; y += 30) {
+        ctx.beginPath();
+        ctx.moveTo(20, y);
+        ctx.lineTo(canvas.width - 20, y);
+        ctx.stroke();
+      }
+
+      const wandPos = this.getWandPositionForProgress(
+        spell,
+        progress,
+        gestureX,
+        gestureY,
+        gestureSize
+      );
+      this.drawCoachPose(ctx, avatarX, avatarY, 62, wandPos);
+
+      // Show the full target shape behind the moving hand.
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 211, 106, 0.2)';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      this.drawGestureTemplate(ctx, spell, gestureX, gestureY, gestureSize);
+      ctx.restore();
+
+      ctx.save();
+      ctx.strokeStyle = '#ffd36a';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.shadowBlur = 12;
+      ctx.shadowColor = 'rgba(255, 211, 106, 0.85)';
+      this.drawAnimatedGestureTrail(ctx, spell, progress, gestureX, gestureY, gestureSize);
+      ctx.restore();
+
+      ctx.fillStyle = '#fff3c4';
       ctx.beginPath();
-      ctx.moveTo(centerX - 100 + scale * 0.6, shoulderY);
-      ctx.lineTo(centerX - 100 + scale * 0.8, shoulderY - scale * 0.1);
-      ctx.lineTo(wandPos.x, wandPos.y);
-      ctx.stroke();
-      
-      // Wand hand glow
-      ctx.fillStyle = 'rgba(255, 215, 0, 0.8)';
-      ctx.beginPath();
-      ctx.arc(wandPos.x, wandPos.y, 10, 0, Math.PI * 2);
+      ctx.arc(wandPos.x, wandPos.y, 6, 0, Math.PI * 2);
       ctx.fill();
-      
-      // Add instruction text
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 16px Arial';
+
+      ctx.fillStyle = '#dff8ff';
+      ctx.font = '700 14px Arial';
       ctx.textAlign = 'center';
-      ctx.fillText('1. Raise left hand', centerX, 30);
-      ctx.fillText('2. Draw with right hand', centerX, 50);
-      ctx.fillText('3. Lower left hand to cast', centerX, 70);
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText('MOTION COACH', 270, 24);
+
+      const steps: Array<{ number: string; lines: string[] }> = [
+        { number: '1', lines: ['Raise left hand'] },
+        { number: '2', lines: ['Draw with', 'right hand'] },
+        { number: '3', lines: ['Lower left hand', 'to cast'] }
+      ];
+      steps.forEach((step, index) => {
+        const cardX = 8;
+        const cardY = 45 + index * 68;
+        const cardWidth = 138;
+        const cardHeight = 56;
+        const centerY = cardY + cardHeight / 2;
+        const accent = index === 1 ? '#ffd36a' : '#8fddff';
+
+        ctx.fillStyle = 'rgba(6, 16, 29, 0.9)';
+        ctx.strokeStyle = 'rgba(143, 221, 255, 0.2)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(cardX, cardY, cardWidth, cardHeight, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(cardX + 19, centerY, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#102033';
+        ctx.font = '800 12px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(step.number, cardX + 19, centerY);
+
+        ctx.fillStyle = '#edf9ff';
+        ctx.font = '700 10px Arial';
+        ctx.textAlign = 'left';
+        step.lines.forEach((line, lineIndex) => {
+          const lineY = centerY + (lineIndex - (step.lines.length - 1) / 2) * 12;
+          ctx.fillText(line, cardX + 39, lineY);
+        });
+      });
       
       frame++;
       
@@ -738,8 +820,14 @@ export class Application {
   /**
    * Draw animated gesture trail
    */
-  private drawAnimatedGestureTrail(ctx: CanvasRenderingContext2D, spell: SpellType, progress: number, centerX: number, centerY: number): void {
-    const size = 60;
+  private drawAnimatedGestureTrail(
+    ctx: CanvasRenderingContext2D,
+    spell: SpellType,
+    progress: number,
+    centerX: number,
+    centerY: number,
+    size: number = 60
+  ): void {
     
     ctx.beginPath();
     
@@ -747,7 +835,7 @@ export class Application {
       case SpellType.SHIELD:
         // Circle
         const angle = progress * Math.PI * 2;
-        ctx.arc(centerX, centerY, size, 0, angle);
+        ctx.arc(centerX, centerY, size, -Math.PI / 2, -Math.PI / 2 + angle);
         break;
         
       case SpellType.FIREBALL:
@@ -775,6 +863,37 @@ export class Application {
         break;
     }
     
+    ctx.stroke();
+  }
+
+  /**
+   * Draw the complete gesture shape as a quiet guide.
+   */
+  private drawGestureTemplate(
+    ctx: CanvasRenderingContext2D,
+    spell: SpellType,
+    centerX: number,
+    centerY: number,
+    size: number
+  ): void {
+    ctx.beginPath();
+    switch (spell) {
+      case SpellType.SHIELD:
+        ctx.arc(centerX, centerY, size, 0, Math.PI * 2);
+        break;
+      case SpellType.FIREBALL:
+        ctx.moveTo(centerX - size, centerY);
+        ctx.lineTo(centerX + size, centerY);
+        break;
+      case SpellType.FROST:
+        ctx.moveTo(centerX, centerY - size);
+        ctx.lineTo(centerX, centerY + size);
+        break;
+      case SpellType.LIGHTNING:
+        ctx.moveTo(centerX - size * 0.7, centerY - size * 0.7);
+        ctx.lineTo(centerX + size * 0.7, centerY + size * 0.7);
+        break;
+    }
     ctx.stroke();
   }
 
@@ -849,15 +968,16 @@ export class Application {
       position: fixed;
       bottom: 100px;
       right: 20px;
-      background: rgba(0, 0, 0, 0.9);
-      border: 2px solid #00bfff;
-      border-radius: 10px;
-      padding: 10px;
+      background: linear-gradient(145deg, rgba(13, 24, 41, 0.96), rgba(23, 52, 74, 0.94));
+      border: 1px solid rgba(143, 221, 255, 0.75);
+      border-radius: 12px;
+      padding: 8px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
       z-index: 9999;
     `;
     
     refContainer.innerHTML = `
-      <p style="color: #00bfff; font-size: 12px; margin-bottom: 5px; text-align: center; font-family: Arial;">Reference</p>
+      <p style="color: #9de6ff; font-size: 11px; font-weight: 700; margin-bottom: 4px; text-align: center; font-family: Arial; letter-spacing: 0.08em;">GESTURE GUIDE</p>
       <canvas id="reference-canvas" width="150" height="120"></canvas>
     `;
     
@@ -887,45 +1007,54 @@ export class Application {
       
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       
-      const centerX = 50;
-      const centerY = canvas.height / 2;
-      const scale = 25;
+      const centerX = 82;
+      const centerY = 64;
+      const gestureSize = 32;
       const progress = (frame % totalFrames) / totalFrames;
-      
-      // Mini stick figure
-      ctx.strokeStyle = '#00bfff';
-      ctx.lineWidth = 2;
+
+      const background = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      background.addColorStop(0, '#101c32');
+      background.addColorStop(1, '#17344a');
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Off-hand reminder without a stick figure.
+      ctx.shadowBlur = 8;
+      ctx.shadowColor = 'rgba(85, 207, 255, 0.8)';
+      ctx.fillStyle = '#55cfff';
+      ctx.beginPath();
+      ctx.arc(18, 32, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#9de6ff';
+      ctx.font = '700 7px Arial';
+      ctx.textAlign = 'left';
+      ctx.fillText('HAND UP', 8, 45);
+
+      ctx.strokeStyle = 'rgba(255, 211, 106, 0.2)';
+      ctx.lineWidth = 6;
       ctx.lineCap = 'round';
-      
-      // Head
+      this.drawGestureTemplate(ctx, spell, centerX, centerY, gestureSize);
+
+      ctx.save();
+      ctx.strokeStyle = '#ffd36a';
+      ctx.lineWidth = 3;
+      ctx.shadowBlur = 8;
+      ctx.shadowColor = 'rgba(255, 211, 106, 0.8)';
+      this.drawAnimatedGestureTrail(ctx, spell, progress, centerX, centerY, gestureSize);
+      ctx.restore();
+
+      const wandPos = this.getWandPositionForProgress(
+        spell,
+        progress,
+        centerX,
+        centerY,
+        gestureSize
+      );
+      ctx.fillStyle = '#fff3c4';
       ctx.beginPath();
-      ctx.arc(centerX, centerY - scale * 1.2, scale * 0.2, 0, Math.PI * 2);
-      ctx.stroke();
-      
-      // Body and arms (simplified)
-      ctx.beginPath();
-      ctx.moveTo(centerX, centerY - scale * 0.9);
-      ctx.lineTo(centerX, centerY + scale * 0.3);
-      ctx.stroke();
-      
-      // Left arm raised
-      ctx.beginPath();
-      ctx.moveTo(centerX, centerY - scale * 0.9);
-      ctx.lineTo(centerX - scale * 0.5, centerY - scale * 1.3);
-      ctx.stroke();
-      
-      // Draw gesture trail
-      ctx.strokeStyle = 'rgba(255, 215, 0, 0.8)';
-      ctx.lineWidth = 2;
-      this.drawAnimatedGestureTrail(ctx, spell, progress, centerX + 50, centerY);
-      
-      // Wand hand
-      const wandPos = this.getWandPositionForProgress(spell, progress, centerX + 50, centerY, 30);
-      ctx.strokeStyle = '#ffd700';
-      ctx.beginPath();
-      ctx.moveTo(centerX, centerY - scale * 0.9);
-      ctx.lineTo(wandPos.x, wandPos.y);
-      ctx.stroke();
+      ctx.arc(wandPos.x, wandPos.y, 4, 0, Math.PI * 2);
+      ctx.fill();
       
       frame++;
       this.demonstrationAnimationId = requestAnimationFrame(animate);
@@ -1058,9 +1187,13 @@ export class Application {
       this.practiceOverlay = null;
     }
     
-    // Transition to active game state
+    // Enter a real match using the same setup as Start Game.
+    this.initializeGameplayComponents();
+    this.inGameplayMode = true;
     this.state = AppState.ACTIVE;
-    console.log('Exiting practice mode - game is now active');
+    this.lastRecognizedSpell = null;
+    this.spellDisplayTimer = 0;
+    console.log('Exiting practice mode - gameplay started');
   }
   
   /**
@@ -1704,8 +1837,7 @@ export class Application {
     this.spellOverlay.innerHTML = `
       <canvas id="spell-shape-canvas" width="150" height="150" style="margin: 0 auto; display: block; margin-bottom: 10px;"></canvas>
       <div style="font-size: 64px; margin-bottom: 10px;">${emoji}</div>
-      <div style="font-size: 32px; font-weight: bold; color: #ffd700; margin-bottom: 10px;">${spell.type}</div>
-      <div style="font-size: 18px; color: #aaa;">Confidence: ${(spell.confidence * 100).toFixed(1)}%</div>
+      <div style="font-size: 32px; font-weight: bold; color: #ffd700;">${spell.type}</div>
     `;
     
     // Draw the perfect shape on the canvas

@@ -110,6 +110,19 @@ describe('Application', () => {
     });
   });
   
+  describe('practice completion', () => {
+    it('should start a real match after practice', () => {
+      const app = new Application();
+
+      (app as any).exitPracticeMode();
+
+      expect(app.getState()).toBe('active');
+      expect((app as any).inGameplayMode).toBe(true);
+      expect((app as any).gameEngine).not.toBeNull();
+      expect((app as any).aiWizard).not.toBeNull();
+    });
+  });
+
   describe('cleanup', () => {
     it('should clean up resources on stop', () => {
       const app = new Application();
