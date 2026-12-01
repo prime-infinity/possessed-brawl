@@ -1089,8 +1089,8 @@ export class Renderer {
     const centerY = this.height / 3;
     
     // Spell name in smaller text for better screen visibility
-    this.ctx.fillStyle = '#00ff41';
-    this.ctx.font = 'bold 20px monospace';
+    this.ctx.fillStyle = '#91e8ff';
+    this.ctx.font = '700 20px Georgia, serif';
     this.ctx.textAlign = 'center';
     this.ctx.textBaseline = 'middle';
     
@@ -1396,14 +1396,14 @@ export class Renderer {
 
     // Player combo (left)
     if (playerCombo > 0) {
-      this.ctx.fillStyle = '#ffff00';
+      this.ctx.fillStyle = '#e2c68b';
       this.ctx.textAlign = 'left';
       this.ctx.fillText(`${playerCombo}x COMBO!`, 16, 64);
     }
 
     // AI combo (right)
     if (aiCombo > 0) {
-      this.ctx.fillStyle = '#ffff00';
+      this.ctx.fillStyle = '#e2c68b';
       this.ctx.textAlign = 'right';
       this.ctx.fillText(`${aiCombo}x COMBO!`, this.width - 16, 64);
     }

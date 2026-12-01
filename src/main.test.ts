@@ -27,7 +27,8 @@ function setupMockDOM() {
       return true;
     }
   });
-  Object.defineProperty(canvas, 'getContext', {
+  Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+    configurable: true,
     value: vi.fn(() => context as unknown as CanvasRenderingContext2D)
   });
   document.body.appendChild(canvas);
@@ -120,6 +121,25 @@ describe('Application', () => {
       expect((app as any).inGameplayMode).toBe(true);
       expect((app as any).gameEngine).not.toBeNull();
       expect((app as any).aiWizard).not.toBeNull();
+    });
+  });
+
+  describe('spell feedback', () => {
+    it('should use a small nonblocking toast', () => {
+      const app = new Application();
+      (app as any).lastRecognizedSpell = {
+        type: 'fireball',
+        confidence: 1,
+        matchScore: 0,
+        timestamp: Date.now()
+      };
+
+      (app as any).renderSpellResultHTML();
+
+      const toast = document.querySelector('.spell-result-toast') as HTMLDivElement | null;
+      expect(toast).not.toBeNull();
+      expect(toast?.classList.contains('game-overlay')).toBe(false);
+      expect(toast?.style.display).toBe('flex');
     });
   });
 

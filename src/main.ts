@@ -150,24 +150,15 @@ export class Application {
    * **Validates: Requirement 1.1** - Provide feedback when performance drops below target
    */
   private createPerformanceWarningUI(): void {
-    this.performanceWarning = document.createElement('div');
+    const existingWarning = document.getElementById('performance-warning') as HTMLDivElement | null;
+    this.performanceWarning = existingWarning ?? document.createElement('div');
     this.performanceWarning.id = 'performance-warning';
-    this.performanceWarning.style.position = 'fixed';
-    this.performanceWarning.style.top = '10px';
-    this.performanceWarning.style.left = '50%';
-    this.performanceWarning.style.transform = 'translateX(-50%)';
-    this.performanceWarning.style.backgroundColor = 'rgba(255, 165, 0, 0.9)';
-    this.performanceWarning.style.color = '#fff';
-    this.performanceWarning.style.padding = '10px 20px';
-    this.performanceWarning.style.borderRadius = '5px';
-    this.performanceWarning.style.fontFamily = 'Arial, sans-serif';
-    this.performanceWarning.style.fontSize = '14px';
-    this.performanceWarning.style.zIndex = '10000';
     this.performanceWarning.style.display = 'none';
-    this.performanceWarning.style.boxShadow = '0 2px 10px rgba(0,0,0,0.3)';
-    this.performanceWarning.textContent = '⚠️ Low performance detected. Frame skipping enabled.';
-    
-    document.body.appendChild(this.performanceWarning);
+    this.performanceWarning.textContent = 'Low performance · Frame skipping is active';
+
+    if (!existingWarning) {
+      document.body.appendChild(this.performanceWarning);
+    }
   }
 
   /**
@@ -184,11 +175,11 @@ export class Application {
       video.style.right = '20px';
       video.style.width = '240px';
       video.style.height = '180px';
-      video.style.border = '3px solid #00ff41';
+      video.style.border = '1px solid rgba(145, 232, 255, 0.72)';
       video.style.borderRadius = '12px';
       video.style.opacity = '1';
       video.style.zIndex = '1000';
-      video.style.boxShadow = '0 4px 20px rgba(0, 255, 65, 0.5)';
+      video.style.boxShadow = '0 14px 38px rgba(0, 0, 0, 0.45), 0 0 22px rgba(85, 207, 255, 0.16)';
       video.style.objectFit = 'cover';
       video.style.pointerEvents = 'none';
     }
@@ -435,34 +426,21 @@ export class Application {
   }
 
   /**
-   * Show initial instructions with stick figure
+   * Show initial camera instructions.
    */
   private showInitialInstructions(): void {
     const overlay = document.createElement('div');
     overlay.id = 'initial-instructions-overlay';
-    overlay.style.cssText = `
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      background: rgba(0, 0, 0, 0.95);
-      color: white;
-      padding: clamp(20px, 4vw, 40px);
-      border-radius: 15px;
-      font-family: Arial, sans-serif;
-      text-align: center;
-      z-index: 10001;
-      border: 3px solid #00ff41;
-      max-width: 90%;
-      max-height: 90vh;
-      overflow: auto;
-    `;
+    overlay.className = 'game-overlay';
     
     overlay.innerHTML = `
-      <h2 style="font-size: clamp(20px, 5vw, 28px); margin-bottom: clamp(10px, 2vh, 20px); color: #00ff41;">Raise Both Hands</h2>
-      <p style="font-size: clamp(14px, 3.5vw, 18px); color: #ccc; margin-bottom: clamp(15px, 3vh, 30px);">Position yourself so the camera can see both your hands</p>
-      <canvas id="instruction-canvas" width="300" height="250" style="margin: 0 auto; display: block; max-width: 100%;"></canvas>
-      <p style="font-size: clamp(12px, 2.5vw, 14px); color: #888; margin-top: clamp(10px, 2vh, 20px);">The overlay will disappear once pose is detected</p>
+      <section class="game-panel game-panel--compact">
+        <div class="game-kicker">Camera check</div>
+        <h2 class="game-title game-title--small">Raise Both Hands</h2>
+        <p class="game-copy">Stand where the camera can see both hands.</p>
+        <canvas id="instruction-canvas" class="practice-canvas" width="300" height="250"></canvas>
+        <p class="game-subtle">This closes when your pose is ready.</p>
+      </section>
     `;
     
     document.body.appendChild(overlay);
@@ -645,33 +623,20 @@ export class Application {
     
     this.practiceOverlay = document.createElement('div');
     this.practiceOverlay.id = 'practice-overlay';
-    this.practiceOverlay.style.cssText = `
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      background: rgba(0, 0, 0, 0.95);
-      color: white;
-      padding: clamp(20px, 4vw, 40px);
-      border-radius: 15px;
-      font-family: Arial, sans-serif;
-      text-align: center;
-      z-index: 10001;
-      border: 3px solid #00bfff;
-      max-width: 90%;
-      max-height: 90vh;
-      overflow: auto;
-    `;
+    this.practiceOverlay.className = 'game-overlay';
     
     const spellName = spell.toUpperCase();
     const emoji = this.getSpellEmoji(spell);
     
     this.practiceOverlay.innerHTML = `
-      <h2 style="font-size: clamp(20px, 5vw, 28px); margin-bottom: clamp(10px, 2vh, 15px); color: #00bfff;">Learn: ${spellName}</h2>
-      <div style="font-size: clamp(32px, 8vw, 48px); margin-bottom: clamp(10px, 2vh, 15px);">${emoji}</div>
-      <p style="font-size: clamp(14px, 3.5vw, 18px); color: #ccc; margin-bottom: clamp(15px, 3vh, 25px);">Watch how to cast this spell:</p>
-      <canvas id="practice-demo-canvas" width="400" height="300" style="margin: 0 auto; display: block; max-width: 100%; background: rgba(255,255,255,0.05); border-radius: 10px;"></canvas>
-      <p style="font-size: clamp(12px, 2.5vw, 14px); color: #888; margin-top: clamp(10px, 2vh, 15px);">Progress: ${this.currentPracticeIndex + 1} / ${this.practiceSpells.length}</p>
+      <section class="game-panel game-panel--wide">
+        <div class="game-kicker">Spell training</div>
+        <h2 class="game-title game-title--small">Learn ${spellName}</h2>
+        <div class="practice-emoji">${emoji}</div>
+        <p class="game-copy">Watch the motion, then copy it.</p>
+        <canvas id="practice-demo-canvas" class="practice-canvas" width="400" height="300"></canvas>
+        <p class="practice-progress">Spell ${this.currentPracticeIndex + 1} of ${this.practiceSpells.length}</p>
+      </section>
     `;
     
     document.body.appendChild(this.practiceOverlay);
@@ -1069,27 +1034,14 @@ export class Application {
   private showPracticeInstructions(spell: SpellType): void {
     const overlay = document.createElement('div');
     overlay.id = 'practice-instruction-overlay';
-    overlay.style.cssText = `
-      position: fixed;
-      top: 20px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: rgba(0, 0, 0, 0.9);
-      color: white;
-      padding: 20px 30px;
-      border-radius: 10px;
-      font-family: Arial, sans-serif;
-      text-align: center;
-      z-index: 9998;
-      border: 2px solid #00ff41;
-    `;
+    overlay.className = 'practice-live-banner';
     
     const spellName = spell.toUpperCase();
     const emoji = this.getSpellEmoji(spell);
     
     overlay.innerHTML = `
-      <h3 style="font-size: clamp(18px, 4vw, 24px); margin-bottom: 10px; color: #00ff41;">Now You Try: ${emoji} ${spellName}</h3>
-      <p style="font-size: clamp(14px, 3vw, 16px); color: #ccc;">Raise left hand → Draw gesture → Lower left hand</p>
+      <strong>Your turn · ${emoji} ${spellName}</strong>
+      <p>Raise left hand → Draw with right hand → Lower left hand</p>
     `;
     
     document.body.appendChild(overlay);
@@ -1123,42 +1075,21 @@ export class Application {
     
     this.practiceOverlay = document.createElement('div');
     this.practiceOverlay.id = 'practice-completion';
-    this.practiceOverlay.style.cssText = `
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      background: rgba(0, 0, 0, 0.95);
-      color: white;
-      padding: clamp(30px, 5vw, 50px);
-      border-radius: 15px;
-      font-family: Arial, sans-serif;
-      text-align: center;
-      z-index: 10001;
-      border: 3px solid #00ff41;
-      max-width: 90%;
-    `;
+    this.practiceOverlay.className = 'game-overlay';
     
     this.practiceOverlay.innerHTML = `
-      <h2 style="font-size: clamp(24px, 6vw, 36px); margin-bottom: clamp(15px, 3vh, 25px); color: #00ff41;">✓ Practice Complete!</h2>
-      <p style="font-size: clamp(16px, 4vw, 20px); color: #ccc; margin-bottom: clamp(20px, 4vh, 30px);">You've mastered all 4 spells!</p>
-      <div style="font-size: clamp(14px, 3.5vw, 18px); color: #888; margin-bottom: clamp(20px, 4vh, 30px);">
-        <div style="margin: 10px 0;">🛡️ Shield - Circle</div>
-        <div style="margin: 10px 0;">🔥 Fireball - Horizontal Line</div>
-        <div style="margin: 10px 0;">❄️ Frost - Vertical Line</div>
-        <div style="margin: 10px 0;">⚡ Lightning - Diagonal Line</div>
-      </div>
-      <button id="continue-to-game-btn" style="
-        padding: clamp(12px, 2.5vw, 16px) clamp(30px, 5vw, 40px);
-        font-size: clamp(14px, 3vw, 18px);
-        font-weight: 600;
-        background-color: #00ff41;
-        color: #000;
-        border: none;
-        border-radius: 8px;
-        cursor: pointer;
-        min-height: 48px;
-      ">Start Playing</button>
+      <section class="game-panel game-panel--compact">
+        <div class="game-kicker">Training complete</div>
+        <h2 class="game-title game-title--small">Four Spells Mastered</h2>
+        <p class="game-copy">You are ready for the haunted hall.</p>
+        <div class="spell-list">
+          <div>🛡️ Shield · Circle</div>
+          <div>🔥 Fireball · Sideways</div>
+          <div>❄️ Frost · Up and down</div>
+          <div>⚡ Lightning · Diagonal</div>
+        </div>
+        <button id="continue-to-game-btn" class="game-button game-button--success">Start Playing</button>
+      </section>
     `;
     
     document.body.appendChild(this.practiceOverlay);
@@ -1414,45 +1345,25 @@ export class Application {
     
     // Show round end screen
     const roundEndOverlay = document.createElement('div');
-    roundEndOverlay.style.cssText = `
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      background: rgba(0, 0, 0, 0.95);
-      color: white;
-      padding: 40px 60px;
-      border-radius: 15px;
-      font-size: 32px;
-      font-weight: bold;
-      text-align: center;
-      z-index: 10000;
-      border: 3px solid ${winner === 'player' ? '#00ff41' : winner === 'ai' ? '#ff0000' : '#888'};
-    `;
+    roundEndOverlay.className = 'game-overlay';
     
-    const winnerText = winner === 'player' ? 'You Win!' : winner === 'ai' ? 'AI Wins!' : 'Draw!';
-    const emoji = winner === 'player' ? '🎉' : winner === 'ai' ? '😢' : '🤝';
+    const winnerText = winner === 'player' ? 'You Win' : winner === 'ai' ? 'The Warden Wins' : 'Draw';
+    const eyebrow = winner === 'player' ? 'Victory' : winner === 'ai' ? 'Round lost' : 'Round complete';
+    const emoji = winner === 'player' ? '✦' : winner === 'ai' ? '☾' : '◆';
     
     if (!this.gameEngine) return;
     
     roundEndOverlay.innerHTML = `
-      <div style="font-size: 64px; margin-bottom: 20px;">${emoji}</div>
-      <div>${winnerText}</div>
-      <div style="font-size: 20px; margin-top: 20px; color: #ccc;">
-        Your Score: ${this.gameEngine.getPlayerScore()}<br>
-        AI Score: ${this.gameEngine.getAIScore()}
-      </div>
-      <button id="play-again-btn" style="
-        margin-top: 30px;
-        padding: 15px 40px;
-        font-size: 20px;
-        background-color: #00ff41;
-        color: #000;
-        border: none;
-        border-radius: 8px;
-        cursor: pointer;
-        font-weight: bold;
-      ">Play Again</button>
+      <section class="game-panel game-panel--compact">
+        <div class="game-kicker">${eyebrow}</div>
+        <div class="spell-result-emoji">${emoji}</div>
+        <h2 class="game-title game-title--small">${winnerText}</h2>
+        <div class="spell-list">
+          <div>Your score · ${this.gameEngine.getPlayerScore()}</div>
+          <div>AI score · ${this.gameEngine.getAIScore()}</div>
+        </div>
+        <button id="play-again-btn" class="game-button">Play Again</button>
+      </section>
     `;
     
     document.body.appendChild(roundEndOverlay);
@@ -1812,32 +1723,26 @@ export class Application {
     // Create overlay if it doesn't exist
     if (!this.spellOverlay) {
       this.spellOverlay = document.createElement('div');
-      this.spellOverlay.style.cssText = `
-        position: fixed;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        background: rgba(0, 0, 0, 0.9);
-        color: white;
-        padding: 30px 50px;
-        border-radius: 15px;
-        font-family: Arial, sans-serif;
-        text-align: center;
-        z-index: 10000;
-        border: 3px solid #ffd700;
-      `;
+      this.spellOverlay.className = 'spell-result-toast';
+      this.spellOverlay.setAttribute('role', 'status');
+      this.spellOverlay.setAttribute('aria-live', 'polite');
       document.body.appendChild(this.spellOverlay);
     }
     
-    this.spellOverlay.style.display = 'block';
+    this.spellOverlay.style.display = 'flex';
     
     const spell = this.lastRecognizedSpell;
     const emoji = spell.type === SpellType.SHIELD ? '🛡️' : spell.type === SpellType.LIGHTNING ? '⚡' : spell.type === SpellType.FIREBALL ? '🔥' : '❄️';
     
     this.spellOverlay.innerHTML = `
-      <canvas id="spell-shape-canvas" width="150" height="150" style="margin: 0 auto; display: block; margin-bottom: 10px;"></canvas>
-      <div style="font-size: 64px; margin-bottom: 10px;">${emoji}</div>
-      <div style="font-size: 32px; font-weight: bold; color: #ffd700;">${spell.type}</div>
+      <canvas id="spell-shape-canvas" class="spell-result-shape" width="104" height="104"></canvas>
+      <div class="spell-result-details">
+        <span class="spell-result-label">Spell cast</span>
+        <div class="spell-result-row">
+          <span class="spell-result-emoji">${emoji}</span>
+          <strong class="spell-result-name">${spell.type}</strong>
+        </div>
+      </div>
     `;
     
     // Draw the perfect shape on the canvas
@@ -1858,9 +1763,12 @@ export class Application {
     
     const centerX = canvas.width / 2;
     const centerY = canvas.height / 2;
-    const size = 60;
+    const size = canvas.width * 0.31;
     
-    ctx.strokeStyle = '#00ff41'; // Green
+    const stroke = ctx.createLinearGradient(20, 20, canvas.width - 20, canvas.height - 20);
+    stroke.addColorStop(0, '#91e8ff');
+    stroke.addColorStop(1, '#e2c68b');
+    ctx.strokeStyle = stroke;
     ctx.lineWidth = 4;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
