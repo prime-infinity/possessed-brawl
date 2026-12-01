@@ -9,6 +9,11 @@ import { Application } from './main';
 
 // Mock DOM elements
 function setupMockDOM() {
+  Object.defineProperty(HTMLMediaElement.prototype, 'pause', {
+    configurable: true,
+    value: vi.fn()
+  });
+
   // Create canvas
   const canvas = document.createElement('canvas');
   canvas.id = 'canvas';
@@ -121,6 +126,7 @@ describe('Application', () => {
       expect((app as any).inGameplayMode).toBe(true);
       expect((app as any).gameEngine).not.toBeNull();
       expect((app as any).aiWizard).not.toBeNull();
+      expect((app as any).audioManager.getMusicMode()).toBe('combat');
     });
   });
 

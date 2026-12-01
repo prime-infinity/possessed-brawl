@@ -14,9 +14,10 @@ import { Renderer } from './components/Renderer';
 import { ThresholdTuningUI } from './components/ThresholdTuningUI';
 import { StrokeCapture } from './components/StrokeCapture';
 import { GestureRecognizer } from './components/GestureRecognizer';
-import { GameEngine, MatchState } from './components/GameEngine';
+import { GameEngine, MatchState, WizardStatusEffect } from './components/GameEngine';
 import { SpellSystem } from './components/SpellSystem';
 import { AIWizard } from './components/AIWizard';
+import { AudioManager } from './components/AudioManager';
 import { HauntedScene, pickRandomHauntedScene } from './config/hauntedScenes';
 import { Landmarks, BaselineData, MoveType, DetectedMove, RecognizedSpell, OffHandState, WandHand, Stroke, SpellType } from './types';
 
@@ -52,12 +53,15 @@ export class Application {
   private strokeCapture: StrokeCapture | null = null;
   private gestureRecognizer: GestureRecognizer | null = null;
   private renderer: Renderer;
+  private audioManager: AudioManager;
   private tuningUI: ThresholdTuningUI | null = null;
   
   // Stage 2 components
   private gameEngine: GameEngine | null = null;
   private spellSystem: SpellSystem | null = null;
   private aiWizard: AIWizard | null = null;
+  private lastPlayerAudioStatus: WizardStatusEffect | null = null;
+  private lastAIAudioStatus: WizardStatusEffect | null = null;
   
   // State management
   private state: AppState = AppState.NOT_STARTED;
@@ -116,6 +120,7 @@ export class Application {
   private practiceBtn: HTMLButtonElement;
   private loadingScreen: HTMLDivElement;
   private performanceWarning: HTMLDivElement | null = null;
+  private audioUnlockHandler: ((event: Event) => void) | null = null;
 
   /**
    * Initialize the application with required DOM elements
@@ -136,7 +141,10 @@ export class Application {
     this.calibrator = new Calibrator();
     this.calibrationUI = new CalibrationUI({ canvas: this.canvas });
     this.renderer = new Renderer({ canvas: this.canvas });
+    this.audioManager = new AudioManager();
+    this.audioManager.setMusicMode('setup');
     this.applyScene(this.currentScene);
+    this.setupAudioControls();
     
     // Create performance warning UI element
     this.createPerformanceWarningUI();
@@ -161,6 +169,48 @@ export class Application {
    */
   private randomizeScene(): void {
     this.applyScene(pickRandomHauntedScene(this.currentScene.id));
+  }
+
+  /**
+   * Unlock browser audio on the first user gesture.
+   */
+  private setupAudioControls(): void {
+    const button = document.getElementById('sound-toggle') as HTMLButtonElement | null;
+
+    const updateButton = () => {
+      if (!button) return;
+      const muted = this.audioManager.isMuted();
+      button.textContent = muted ? 'Sound Off' : 'Sound On';
+      button.setAttribute('aria-pressed', String(!muted));
+    };
+
+    this.audioUnlockHandler = (event: Event) => {
+      if ((event.target as HTMLElement | null)?.id === 'sound-toggle') return;
+      void this.audioManager.unlock();
+      this.removeAudioUnlockListeners();
+    };
+
+    document.addEventListener('pointerdown', this.audioUnlockHandler, true);
+    document.addEventListener('keydown', this.audioUnlockHandler, true);
+
+    button?.addEventListener('click', async () => {
+      if (!this.audioManager.isUnlocked()) {
+        await this.audioManager.unlock();
+        this.audioManager.setMuted(false);
+        this.removeAudioUnlockListeners();
+      } else {
+        this.audioManager.toggleMuted();
+      }
+      updateButton();
+    });
+    updateButton();
+  }
+
+  private removeAudioUnlockListeners(): void {
+    if (!this.audioUnlockHandler) return;
+    document.removeEventListener('pointerdown', this.audioUnlockHandler, true);
+    document.removeEventListener('keydown', this.audioUnlockHandler, true);
+    this.audioUnlockHandler = null;
   }
 
   /**
@@ -303,6 +353,7 @@ export class Application {
     
     try {
       this.state = AppState.INITIALIZING;
+      this.audioManager.setMusicMode('setup');
       this.isPracticeMode = true;
       this.currentPracticeIndex = 0;
       console.log('Starting practice mode...');
@@ -362,6 +413,7 @@ export class Application {
     
     try {
       this.state = AppState.INITIALIZING;
+      this.audioManager.setMusicMode('combat');
       console.log('Starting application - Gameplay Mode...');
       
       // Hide loading screen
@@ -1130,6 +1182,7 @@ export class Application {
    */
   private exitPracticeMode(): void {
     this.isPracticeMode = false;
+    this.audioManager.setMusicMode('combat');
     this.cleanupPracticeUI();
     
     if (this.practiceOverlay) {
@@ -1331,8 +1384,9 @@ export class Application {
   private updateGameplay(deltaTime: number): void {
     if (!this.gameEngine || !this.aiWizard) return;
     
-    // Update game engine (mana regen, round timer, etc.)
+    // Update game engine (mana regen, round timer, impacts, etc.)
     this.gameEngine.update(deltaTime);
+    this.playNewImpactSounds();
     
     // Update AI wizard
     this.aiWizard.update(deltaTime);
@@ -1343,6 +1397,10 @@ export class Application {
       const castResult = this.gameEngine.castAISpell(aiSpell.type);
       
       if (castResult.success) {
+        this.audioManager.playSpellCast(aiSpell.type);
+        if (aiSpell.type === SpellType.LIGHTNING) {
+          this.audioManager.playSpellImpact(aiSpell.type);
+        }
         console.log(`🤖 AI cast ${aiSpell.type} (cost: ${castResult.manaCost} mana)`);
       } else {
         console.log(`🤖 AI spell cast failed: ${castResult.reason}`);
@@ -1354,6 +1412,26 @@ export class Application {
     if (roundResult) {
       this.handleRoundEnd(roundResult.winner);
     }
+  }
+
+  private playNewImpactSounds(): void {
+    if (!this.gameEngine) return;
+    const state = this.gameEngine.getState();
+
+    const playStatusImpact = (
+      status: WizardStatusEffect | null,
+      previous: WizardStatusEffect | null
+    ) => {
+      if (!status || status === previous || status === 'stunned') return;
+      this.audioManager.playSpellImpact(
+        status === 'frozen' ? SpellType.FROST : SpellType.FIREBALL
+      );
+    };
+
+    playStatusImpact(state.playerWizard.statusEffect, this.lastPlayerAudioStatus);
+    playStatusImpact(state.aiWizard.statusEffect, this.lastAIAudioStatus);
+    this.lastPlayerAudioStatus = state.playerWizard.statusEffect;
+    this.lastAIAudioStatus = state.aiWizard.statusEffect;
   }
 
   /**
@@ -1510,6 +1588,10 @@ export class Application {
     const castResult = this.gameEngine.castPlayerSpell(spell);
     
     if (castResult.success) {
+      this.audioManager.playSpellCast(spell.type);
+      if (spell.type === SpellType.LIGHTNING) {
+        this.audioManager.playSpellImpact(spell.type);
+      }
       console.log(`✓ Player cast ${spell.type} (cost: ${castResult.manaCost} mana)`);
       
       // Record successful cast for AI adaptive difficulty
@@ -1566,6 +1648,10 @@ export class Application {
     
     // Check if the cast spell matches the target
     if (spell.type === targetSpell) {
+      this.audioManager.playSpellCast(spell.type);
+      if (spell.type !== SpellType.SHIELD) {
+        this.audioManager.playSpellImpact(spell.type);
+      }
       console.log(`✓ Correct spell cast: ${spell.type}`);
       
       // Clean up current practice UI
@@ -2322,6 +2408,8 @@ export class Application {
     }
     
     this.renderer.stop();
+    this.removeAudioUnlockListeners();
+    this.audioManager.dispose();
     this.poseDetector.dispose();
     
     // Clean up tuning UI if it exists
