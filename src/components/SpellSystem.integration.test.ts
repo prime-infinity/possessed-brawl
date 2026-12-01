@@ -76,10 +76,10 @@ describe('SpellSystem Integration with GameEngine', () => {
 
       expect(result.success).toBe(true);
       expect(result.resolution?.shieldBroken).toBe(true);
-      expect(result.resolution?.damage).toBe(25);
+      expect(result.resolution?.damage).toBe(14);
 
       const playerHealthAfter = engine.getPlayerWizard().health;
-      expect(playerHealthAfter).toBe(playerHealthBefore - 25);
+      expect(playerHealthAfter).toBe(playerHealthBefore - 14);
       
       const playerState = engine.getPlayerWizard();
       expect(playerState.activeShield).toBe(false); // Shield broken
@@ -98,10 +98,10 @@ describe('SpellSystem Integration with GameEngine', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.resolution?.damage).toBe(20);
+      expect(result.resolution?.damage).toBe(11);
 
       const aiHealthAfter = engine.getAIWizard().health;
-      expect(aiHealthAfter).toBe(aiHealthBefore - 20);
+      expect(aiHealthAfter).toBe(aiHealthBefore - 11);
     });
 
     it('should deal Lightning damage when no shield', () => {
@@ -115,10 +115,10 @@ describe('SpellSystem Integration with GameEngine', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.resolution?.damage).toBe(25);
+      expect(result.resolution?.damage).toBe(14);
 
       const aiHealthAfter = engine.getAIWizard().health;
-      expect(aiHealthAfter).toBe(aiHealthBefore - 25);
+      expect(aiHealthAfter).toBe(aiHealthBefore - 14);
     });
 
     it('should deal Frost damage and apply slow', () => {
@@ -132,11 +132,11 @@ describe('SpellSystem Integration with GameEngine', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.resolution?.damage).toBe(15);
+      expect(result.resolution?.damage).toBe(8);
       expect(result.resolution?.frostApplied).toBe(true);
 
       const aiHealthAfter = engine.getAIWizard().health;
-      expect(aiHealthAfter).toBe(aiHealthBefore - 15);
+      expect(aiHealthAfter).toBe(aiHealthBefore - 8);
       
       const aiState = engine.getAIWizard();
       expect(aiState.frostSlowed).toBe(true);
@@ -239,7 +239,7 @@ describe('SpellSystem Integration with GameEngine', () => {
 
       const state = engine.getState();
       expect(state.playerCombo).toBe(0);
-      expect(state.aiCombo).toBe(1); // AI blocked successfully
+      expect(state.aiCombo).toBe(0); // Defensive casts do not count as hit combos
     });
   });
 
@@ -249,7 +249,7 @@ describe('SpellSystem Integration with GameEngine', () => {
       const aiState = engine.getAIWizard();
       engine.applyDamage('ai', 95); // Leave 5 health
 
-      // Cast Lightning (25 damage) to knock out
+      // Cast Lightning (14 damage) to knock out
       engine.castPlayerSpell({
         type: SpellType.LIGHTNING,
         confidence: 1.0,
@@ -268,7 +268,7 @@ describe('SpellSystem Integration with GameEngine', () => {
       
       expect(spellSystem).toBeDefined();
       expect(spellSystem.getManaCost(SpellType.SHIELD)).toBe(20);
-      expect(spellSystem.getDamage(SpellType.LIGHTNING)).toBe(25);
+      expect(spellSystem.getDamage(SpellType.LIGHTNING)).toBe(14);
     });
 
     it('should allow tuning spell costs through spell system', () => {

@@ -133,11 +133,33 @@ export class Renderer {
   
   // Current render state
   private currentState: RenderState = {};
+  private lastTauntText: string | null = null;
+  private tauntAnimationStartedAt = 0;
   
-  // Canvas dimensions
+  // Canvas dimensions use CSS pixels. The backing store uses device pixels.
   private width = 0;
   private height = 0;
+  private pixelRatio = 1;
+
+  // Generated art assets. Canvas fallbacks keep tests and slow loads safe.
+  private readonly art = {
+    background: this.createArtImage('/assets/haunted-grand-hall.svg'),
+    playerIdle: this.createArtImage('/assets/wizard-player-idle.svg'),
+    playerCast: this.createArtImage('/assets/wizard-player-cast.svg'),
+    aiIdle: this.createArtImage('/assets/wizard-ai-idle.svg'),
+    aiCast: this.createArtImage('/assets/wizard-ai-cast.svg')
+  };
   
+  /**
+   * Load one generated SVG asset.
+   */
+  private createArtImage(src: string): HTMLImageElement {
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = src;
+    return image;
+  }
+
   /**
    * Create a new Renderer instance
    */
@@ -171,21 +193,35 @@ export class Renderer {
    * Handles mobile device screen dimensions and orientation changes
    */
   private resizeCanvas(): void {
-    // Get display size (use canvas dimensions if clientWidth/Height are 0, for testing)
-    const displayWidth = this.canvas.clientWidth || this.canvas.width || 0;
-    const displayHeight = this.canvas.clientHeight || this.canvas.height || 0;
-    
-    // Only update if we have valid dimensions
-    if (displayWidth > 0 && displayHeight > 0) {
-      // Check if canvas size needs update
-      if (this.canvas.width !== displayWidth || this.canvas.height !== displayHeight) {
-        this.canvas.width = displayWidth;
-        this.canvas.height = displayHeight;
-      }
-      
-      this.width = this.canvas.width;
-      this.height = this.canvas.height;
+    const displayWidth = Math.round(
+      this.canvas.clientWidth || this.width || this.canvas.width || 0
+    );
+    const displayHeight = Math.round(
+      this.canvas.clientHeight || this.height || this.canvas.height || 0
+    );
+
+    if (displayWidth <= 0 || displayHeight <= 0) return;
+
+    // Cap at 2x to keep mobile rendering sharp without wasting frames.
+    const nextPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const backingWidth = Math.round(displayWidth * nextPixelRatio);
+    const backingHeight = Math.round(displayHeight * nextPixelRatio);
+
+    if (
+      this.canvas.width !== backingWidth ||
+      this.canvas.height !== backingHeight ||
+      this.pixelRatio !== nextPixelRatio
+    ) {
+      this.canvas.width = backingWidth;
+      this.canvas.height = backingHeight;
+      this.ctx.setTransform(nextPixelRatio, 0, 0, nextPixelRatio, 0, 0);
+      this.ctx.imageSmoothingEnabled = true;
+      this.ctx.imageSmoothingQuality = 'high';
     }
+
+    this.pixelRatio = nextPixelRatio;
+    this.width = displayWidth;
+    this.height = displayHeight;
   }
   
   /**
@@ -235,6 +271,9 @@ export class Renderer {
     if (this.isRunning) {
       return;
     }
+
+    // The canvas begins hidden, so measure it again after activation.
+    this.resizeCanvas();
     
     this.isRunning = true;
     this.lastFrameTime = performance.now();
@@ -312,12 +351,19 @@ export class Renderer {
    * Clears the canvas and draws all elements based on current state.
    */
   private render(): void {
-    // Clear canvas
-    this.ctx.fillStyle = '#1a1a1a';
-    this.ctx.fillRect(0, 0, this.width, this.height);
+    // Keep the logical canvas aligned with its visible size.
+    this.resizeCanvas();
+
+    // The duel uses a generated haunted-house stage.
+    if (this.currentState.game) {
+      this.drawHauntedHouseBackground();
+    } else {
+      this.ctx.fillStyle = '#10101b';
+      this.ctx.fillRect(0, 0, this.width, this.height);
+    }
     
-    // Draw pose landmarks if available
-    if (this.currentState.landmarks) {
+    // Keep tracking guides out of the finished game view.
+    if (this.currentState.landmarks && (!this.currentState.game || this.debugMode)) {
       this.drawPoseLandmarks(this.currentState.landmarks);
     }
     
@@ -346,10 +392,8 @@ export class Renderer {
       this.drawGameUI(this.currentState.game);
     }
     
-    // Draw debug overlay if enabled
-    if (this.debugMode) {
-      this.drawDebugInfo();
-    }
+    // Production view never mounts the stats div.
+    document.getElementById('debug-overlay')?.remove();
     
     // Draw debug mode toggle notification if present
     this.drawDebugModeNotification();
@@ -1153,6 +1197,104 @@ export class Renderer {
   }
   
   /**
+   * Draw the haunted grand hall behind the duel.
+   */
+  public drawHauntedHouseBackground(): void {
+    const image = this.art.background;
+
+    if (image.complete && image.naturalWidth > 0) {
+      const scale = Math.max(this.width / image.naturalWidth, this.height / image.naturalHeight);
+      const sourceWidth = this.width / scale;
+      const sourceHeight = this.height / scale;
+      const sourceX = (image.naturalWidth - sourceWidth) / 2;
+      const sourceY = (image.naturalHeight - sourceHeight) / 2;
+      this.ctx.drawImage(
+        image,
+        sourceX,
+        sourceY,
+        sourceWidth,
+        sourceHeight,
+        0,
+        0,
+        this.width,
+        this.height
+      );
+    } else {
+      this.drawProceduralHauntedHall();
+    }
+
+    // A soft vignette keeps the action readable on bright screens.
+    const vignette = this.ctx.createRadialGradient(
+      this.width / 2,
+      this.height * 0.5,
+      this.height * 0.2,
+      this.width / 2,
+      this.height * 0.5,
+      this.width * 0.72
+    );
+    vignette.addColorStop(0, 'rgba(5, 8, 18, 0)');
+    vignette.addColorStop(0.72, 'rgba(5, 6, 14, 0.12)');
+    vignette.addColorStop(1, 'rgba(2, 2, 8, 0.72)');
+    this.ctx.fillStyle = vignette;
+    this.ctx.fillRect(0, 0, this.width, this.height);
+  }
+
+  /**
+   * Lightweight fallback shown while the SVG is loading.
+   */
+  private drawProceduralHauntedHall(): void {
+    const wall = this.ctx.createLinearGradient(0, 0, 0, this.height);
+    wall.addColorStop(0, '#11162a');
+    wall.addColorStop(0.62, '#24172a');
+    wall.addColorStop(1, '#09090f');
+    this.ctx.fillStyle = wall;
+    this.ctx.fillRect(0, 0, this.width, this.height);
+
+    const centerX = this.width / 2;
+    const floorY = this.height * 0.63;
+
+    // Moonlit arched window.
+    this.ctx.fillStyle = 'rgba(193, 220, 224, 0.75)';
+    this.ctx.beginPath();
+    this.ctx.arc(centerX, this.height * 0.27, this.height * 0.16, Math.PI, 0);
+    this.ctx.lineTo(centerX + this.height * 0.16, floorY);
+    this.ctx.lineTo(centerX - this.height * 0.16, floorY);
+    this.ctx.closePath();
+    this.ctx.fill();
+
+    this.ctx.strokeStyle = '#4b4c62';
+    this.ctx.lineWidth = Math.max(5, this.width * 0.008);
+    this.ctx.stroke();
+    this.ctx.beginPath();
+    this.ctx.moveTo(centerX, this.height * 0.11);
+    this.ctx.lineTo(centerX, floorY);
+    this.ctx.moveTo(centerX - this.height * 0.15, this.height * 0.39);
+    this.ctx.lineTo(centerX + this.height * 0.15, this.height * 0.39);
+    this.ctx.stroke();
+
+    // Stone floor and the red duel carpet.
+    this.ctx.fillStyle = '#17121b';
+    this.ctx.fillRect(0, floorY, this.width, this.height - floorY);
+    this.ctx.fillStyle = '#481528';
+    this.ctx.beginPath();
+    this.ctx.moveTo(this.width * 0.42, floorY);
+    this.ctx.lineTo(this.width * 0.58, floorY);
+    this.ctx.lineTo(this.width * 0.7, this.height);
+    this.ctx.lineTo(this.width * 0.3, this.height);
+    this.ctx.closePath();
+    this.ctx.fill();
+
+    // Columns frame the combat area.
+    const columnWidth = this.width * 0.065;
+    this.ctx.fillStyle = '#302a39';
+    this.ctx.fillRect(this.width * 0.05, this.height * 0.08, columnWidth, floorY);
+    this.ctx.fillRect(this.width * 0.885, this.height * 0.08, columnWidth, floorY);
+    this.ctx.fillStyle = '#55475a';
+    this.ctx.fillRect(this.width * 0.035, this.height * 0.07, columnWidth * 1.45, this.height * 0.045);
+    this.ctx.fillRect(this.width * 0.87, this.height * 0.07, columnWidth * 1.45, this.height * 0.045);
+  }
+  
+  /**
    * Get canvas dimensions
    */
   public getDimensions(): { width: number; height: number } {
@@ -1197,24 +1339,34 @@ export class Renderer {
    */
   private drawRoundTimer(timer: string): void {
     const centerX = this.width / 2;
-    const y = 30;
+    const panelWidth = Math.min(104, this.width * 0.13);
+    const panelX = centerX - panelWidth / 2;
+    const panelY = 8;
 
-    this.ctx.fillStyle = '#ffffff';
-    this.ctx.font = 'bold 36px monospace';
+    const panel = this.ctx.createLinearGradient(panelX, panelY, panelX, panelY + 46);
+    panel.addColorStop(0, 'rgba(58, 43, 66, 0.94)');
+    panel.addColorStop(1, 'rgba(15, 12, 24, 0.94)');
+    this.ctx.fillStyle = panel;
+    this.ctx.beginPath();
+    this.ctx.roundRect(panelX, panelY, panelWidth, 46, 8);
+    this.ctx.fill();
+    this.ctx.strokeStyle = 'rgba(220, 184, 113, 0.72)';
+    this.ctx.lineWidth = 2;
+    this.ctx.stroke();
+
+    this.ctx.fillStyle = '#cbb98d';
+    this.ctx.font = '700 7px sans-serif';
     this.ctx.textAlign = 'center';
     this.ctx.textBaseline = 'top';
+    this.ctx.fillText('CURSED DUEL', centerX, panelY + 5);
 
-    // Check if time is running out (< 10 seconds) for warning color
     const timeParts = timer.split(':');
     const totalSeconds = parseInt(timeParts[0]) * 60 + parseInt(timeParts[1]);
-    
-    if (totalSeconds <= 10 && totalSeconds > 0) {
-      // Flash red when time is running out
-      const flash = Math.floor(Date.now() / 500) % 2 === 0;
-      this.ctx.fillStyle = flash ? '#ff0000' : '#ffffff';
-    }
-
-    this.ctx.fillText(timer, centerX, y);
+    const isUrgent = totalSeconds <= 10 && totalSeconds > 0;
+    const flash = Math.floor(Date.now() / 350) % 2 === 0;
+    this.ctx.fillStyle = isUrgent && flash ? '#ff786e' : '#f4ead2';
+    this.ctx.font = '700 20px Georgia, serif';
+    this.ctx.fillText(timer, centerX, panelY + 17);
   }
 
   /**
@@ -1222,18 +1374,23 @@ export class Renderer {
    * **Validates: Requirement 19.4**
    */
   private drawScores(playerScore: number, aiScore: number): void {
-    this.ctx.font = 'bold 24px monospace';
     this.ctx.textBaseline = 'top';
 
-    // Player score (left)
-    this.ctx.fillStyle = '#00ff41';
+    this.ctx.fillStyle = '#91e8ff';
+    this.ctx.font = '700 8px sans-serif';
     this.ctx.textAlign = 'left';
-    this.ctx.fillText(`P: ${playerScore}`, 20, 20);
+    this.ctx.fillText('THE WAYFARER', 16, 9);
+    this.ctx.fillStyle = '#f4ead2';
+    this.ctx.font = '700 14px Georgia, serif';
+    this.ctx.fillText(playerScore.toString().padStart(4, '0'), 16, 21);
 
-    // AI score (right)
-    this.ctx.fillStyle = '#ff4136';
+    this.ctx.fillStyle = '#ff86c8';
+    this.ctx.font = '700 8px sans-serif';
     this.ctx.textAlign = 'right';
-    this.ctx.fillText(`AI: ${aiScore}`, this.width - 20, 20);
+    this.ctx.fillText('THE WARDEN', this.width - 16, 9);
+    this.ctx.fillStyle = '#f4ead2';
+    this.ctx.font = '700 14px Georgia, serif';
+    this.ctx.fillText(aiScore.toString().padStart(4, '0'), this.width - 16, 21);
   }
 
   /**
@@ -1243,21 +1400,21 @@ export class Renderer {
   private drawCombos(playerCombo: number, aiCombo: number): void {
     if (playerCombo === 0 && aiCombo === 0) return;
 
-    this.ctx.font = 'bold 18px monospace';
+    this.ctx.font = '700 9px sans-serif';
     this.ctx.textBaseline = 'top';
 
     // Player combo (left)
     if (playerCombo > 0) {
       this.ctx.fillStyle = '#ffff00';
       this.ctx.textAlign = 'left';
-      this.ctx.fillText(`${playerCombo}x COMBO!`, 20, 50);
+      this.ctx.fillText(`${playerCombo}x COMBO!`, 16, 64);
     }
 
     // AI combo (right)
     if (aiCombo > 0) {
       this.ctx.fillStyle = '#ffff00';
       this.ctx.textAlign = 'right';
-      this.ctx.fillText(`${aiCombo}x COMBO!`, this.width - 20, 50);
+      this.ctx.fillText(`${aiCombo}x COMBO!`, this.width - 16, 64);
     }
   }
 
@@ -1266,13 +1423,13 @@ export class Renderer {
    * **Validates: Requirements 14.3, 14.4**
    */
   private drawHealthBars(playerHealth: number, aiHealth: number): void {
-    const barWidth = 200;
-    const barHeight = 20;
-    const y = this.height - 60;
+    const barWidth = Math.min(220, this.width * 0.24);
+    const barHeight = 9;
+    const y = 39;
 
     // Player health bar (left)
     this.drawBar(
-      20,
+      16,
       y,
       barWidth,
       barHeight,
@@ -1284,7 +1441,7 @@ export class Renderer {
 
     // AI health bar (right)
     this.drawBar(
-      this.width - 20 - barWidth,
+      this.width - 16 - barWidth,
       y,
       barWidth,
       barHeight,
@@ -1300,31 +1457,31 @@ export class Renderer {
    * **Validates: Requirements 14.5, 14.6**
    */
   private drawManaBars(playerMana: number, aiMana: number): void {
-    const barWidth = 200;
-    const barHeight = 15;
-    const y = this.height - 35;
+    const barWidth = Math.min(220, this.width * 0.24);
+    const barHeight = 6;
+    const y = 52;
 
     // Player mana bar (left)
     this.drawBar(
-      20,
+      16,
       y,
       barWidth,
       barHeight,
       playerMana,
       100,
-      '#1e90ff',
+      '#6d8fe8',
       'MP'
     );
 
     // AI mana bar (right)
     this.drawBar(
-      this.width - 20 - barWidth,
+      this.width - 16 - barWidth,
       y,
       barWidth,
       barHeight,
       aiMana,
       100,
-      '#1e90ff',
+      '#6d8fe8',
       'MP'
     );
   }
@@ -1342,27 +1499,30 @@ export class Renderer {
     color: string,
     label: string
   ): void {
-    const fillWidth = (value / maxValue) * width;
+    const clampedValue = Math.max(0, Math.min(maxValue, value));
+    const fillWidth = (clampedValue / maxValue) * width;
 
-    // Background (empty bar)
-    this.ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    this.ctx.fillStyle = 'rgba(7, 6, 13, 0.84)';
     this.ctx.fillRect(x, y, width, height);
 
-    // Filled portion
-    this.ctx.fillStyle = color;
-    this.ctx.fillRect(x, y, fillWidth, height);
+    if (fillWidth > 0) {
+      const fill = this.ctx.createLinearGradient(x, y, x, y + height);
+      fill.addColorStop(0, color);
+      fill.addColorStop(1, 'rgba(20, 13, 30, 0.9)');
+      this.ctx.fillStyle = fill;
+      this.ctx.fillRect(x, y, fillWidth, height);
+    }
 
-    // Border
-    this.ctx.strokeStyle = '#ffffff';
-    this.ctx.lineWidth = 2;
+    this.ctx.strokeStyle = 'rgba(226, 198, 139, 0.76)';
+    this.ctx.lineWidth = 1;
     this.ctx.strokeRect(x, y, width, height);
 
-    // Label
-    this.ctx.fillStyle = '#ffffff';
-    this.ctx.font = 'bold 12px monospace';
+    this.ctx.fillStyle = '#fff7e6';
+    const labelSize = Math.max(6, Math.min(8, height - 1));
+    this.ctx.font = `700 ${labelSize}px sans-serif`;
     this.ctx.textAlign = 'left';
     this.ctx.textBaseline = 'middle';
-    this.ctx.fillText(`${label}: ${Math.floor(value)}`, x + 5, y + height / 2);
+    this.ctx.fillText(`${label} ${Math.floor(clampedValue)}`, x + 4, y + height / 2);
   }
 
   /**
@@ -1370,16 +1530,16 @@ export class Renderer {
    */
   private getHealthColor(health: number): string {
     if (health > 60) {
-      return '#00ff00'; // Green
+      return '#54d6a1';
     } else if (health > 30) {
-      return '#ffff00'; // Yellow
+      return '#e4b85f';
     } else {
-      return '#ff0000'; // Red
+      return '#e65d68';
     }
   }
 
   /**
-   * Draw stick figure wizards (Task 17.1)
+   * Draw illustrated wizard characters (Task 17.1)
    * **Validates: Requirements 13.1, 13.2, 13.3, 13.4**
    */
   public drawWizards(gameState: RenderState['game']): void {
@@ -1388,28 +1548,36 @@ export class Renderer {
     this.ctx.save();
 
     // Player wizard on left side
-    const playerX = this.width * 0.2;
-    const playerY = this.height * 0.6;
-    this.drawStickWizard(playerX, playerY, 'player', gameState.playerCasting, gameState.playerShield);
+    const playerX = this.width * 0.22;
+    const playerY = this.height * 0.84;
+    this.drawIllustratedWizard(playerX, playerY, 'player', gameState.playerCasting, gameState.playerShield);
 
     // AI wizard on right side
-    const aiX = this.width * 0.8;
-    const aiY = this.height * 0.6;
-    this.drawStickWizard(aiX, aiY, 'ai', gameState.aiCasting, gameState.aiShield);
+    const aiX = this.width * 0.78;
+    const aiY = this.height * 0.84;
+    this.drawIllustratedWizard(aiX, aiY, 'ai', gameState.aiCasting, gameState.aiShield);
 
-    // Draw taunt bubble if present
+    // Draw a small chat popover in the AI's top-right HUD area.
     if (gameState.tauntText) {
-      this.drawTauntBubble(aiX, aiY - 120, gameState.tauntText);
+      if (gameState.tauntText !== this.lastTauntText) {
+        this.lastTauntText = gameState.tauntText;
+        this.tauntAnimationStartedAt = performance.now();
+      }
+
+      const popupProgress = Math.min(1, (performance.now() - this.tauntAnimationStartedAt) / 220);
+      this.drawTauntBubble(gameState.tauntText, popupProgress);
+    } else {
+      this.lastTauntText = null;
     }
 
     this.ctx.restore();
   }
 
   /**
-   * Draw a single stick figure wizard
-   * **Validates: Requirements 13.1, 13.2, 13.3, 13.4**
+   * Draw one generated wizard sprite with a painted fallback.
+   * Casting swaps the pose while keeping the same game state.
    */
-  private drawStickWizard(
+  private drawIllustratedWizard(
     x: number,
     y: number,
     wizard: 'player' | 'ai',
@@ -1418,95 +1586,157 @@ export class Renderer {
   ): void {
     this.ctx.save();
 
-    // Wizard color
-    const color = wizard === 'player' ? '#00ff41' : '#ff4136';
-    this.ctx.strokeStyle = color;
-    this.ctx.fillStyle = color;
-    this.ctx.lineWidth = 4;
-    this.ctx.lineCap = 'round';
+    const bob = Math.sin(Date.now() / 430 + (wizard === 'ai' ? Math.PI : 0)) * 3;
+    const spriteHeight = Math.min(this.height * 0.58, 470);
+    const image = wizard === 'player'
+      ? (casting ? this.art.playerCast : this.art.playerIdle)
+      : (casting ? this.art.aiCast : this.art.aiIdle);
+    const fallbackRatio = casting ? 430 / 520 : 360 / 520;
+    const aspect = image.naturalWidth > 0 ? image.naturalWidth / image.naturalHeight : fallbackRatio;
+    const spriteWidth = spriteHeight * aspect;
+    const drawX = x - spriteWidth / 2;
+    const drawY = y - spriteHeight + bob;
 
-    // Head
+    // Grounding shadow.
+    const shadow = this.ctx.createRadialGradient(x, y - 5, 4, x, y - 5, spriteWidth * 0.46);
+    shadow.addColorStop(0, 'rgba(0, 0, 0, 0.62)');
+    shadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    this.ctx.fillStyle = shadow;
     this.ctx.beginPath();
-    this.ctx.arc(x, y - 80, 20, 0, 2 * Math.PI);
-    this.ctx.stroke();
+    this.ctx.arc(x, y - 5, spriteWidth * 0.46, 0, Math.PI * 2);
+    this.ctx.fill();
 
-    // Torso
-    this.ctx.beginPath();
-    this.ctx.moveTo(x, y - 60);
-    this.ctx.lineTo(x, y);
-    this.ctx.stroke();
-
-    // Determine arm positions based on casting state
-    const shoulderY = y - 50;
-    
-    // If casting, raise the wand hand (right for player, left for AI)
-    if (casting !== null) {
-      if (wizard === 'player') {
-        // Player: left arm down, right arm raised (casting)
-        // Left arm
-        this.ctx.beginPath();
-        this.ctx.moveTo(x, shoulderY);
-        this.ctx.lineTo(x - 30, shoulderY + 20);
-        this.ctx.lineTo(x - 40, shoulderY + 40);
-        this.ctx.stroke();
-
-        // Right arm raised (casting)
-        this.ctx.beginPath();
-        this.ctx.moveTo(x, shoulderY);
-        this.ctx.lineTo(x + 20, shoulderY - 30);
-        this.ctx.lineTo(x + 30, shoulderY - 50);
-        this.ctx.stroke();
-
-        // Draw wand glow at right hand
-        this.drawWandGlow(x + 30, shoulderY - 50, casting);
-      } else {
-        // AI: right arm down, left arm raised (casting)
-        // Right arm
-        this.ctx.beginPath();
-        this.ctx.moveTo(x, shoulderY);
-        this.ctx.lineTo(x + 30, shoulderY + 20);
-        this.ctx.lineTo(x + 40, shoulderY + 40);
-        this.ctx.stroke();
-
-        // Left arm raised (casting)
-        this.ctx.beginPath();
-        this.ctx.moveTo(x, shoulderY);
-        this.ctx.lineTo(x - 20, shoulderY - 30);
-        this.ctx.lineTo(x - 30, shoulderY - 50);
-        this.ctx.stroke();
-
-        // Draw wand glow at left hand
-        this.drawWandGlow(x - 30, shoulderY - 50, casting);
-      }
+    if (image.complete && image.naturalWidth > 0) {
+      this.ctx.drawImage(image, drawX, drawY, spriteWidth, spriteHeight);
     } else {
-      // Arms at rest
-      // Left arm
-      this.ctx.beginPath();
-      this.ctx.moveTo(x, shoulderY);
-      this.ctx.lineTo(x - 30, shoulderY + 20);
-      this.ctx.lineTo(x - 40, shoulderY + 40);
-      this.ctx.stroke();
-
-      // Right arm
-      this.ctx.beginPath();
-      this.ctx.moveTo(x, shoulderY);
-      this.ctx.lineTo(x + 30, shoulderY + 20);
-      this.ctx.lineTo(x + 40, shoulderY + 40);
-      this.ctx.stroke();
+      this.drawPaintedWizardFallback(x, y + bob, wizard, casting, spriteHeight);
     }
 
-    // Draw shield effect if active
+    if (casting) {
+      const handX = wizard === 'player' ? x + spriteWidth * 0.47 : x - spriteWidth * 0.47;
+      const handY = drawY + spriteHeight * 0.2;
+      this.drawWandGlow(handX, handY, casting);
+    }
+
     if (hasShield) {
-      this.ctx.strokeStyle = 'rgba(100, 149, 237, 0.7)';
-      this.ctx.lineWidth = 3;
-      this.ctx.shadowBlur = 15;
-      this.ctx.shadowColor = 'rgba(100, 149, 237, 0.9)';
+      const shieldColor = wizard === 'player' ? '91, 218, 255' : '255, 93, 195';
+      const pulse = 0.96 + Math.sin(Date.now() / 180) * 0.04;
+      const radius = spriteWidth * 0.48 * pulse;
+      this.ctx.strokeStyle = `rgba(${shieldColor}, 0.76)`;
+      this.ctx.lineWidth = Math.max(3, this.width * 0.0035);
+      this.ctx.shadowBlur = 24;
+      this.ctx.shadowColor = `rgba(${shieldColor}, 0.9)`;
       this.ctx.beginPath();
-      this.ctx.arc(x, y - 40, 60, 0, 2 * Math.PI);
+      this.ctx.arc(x, drawY + spriteHeight * 0.5, radius, 0, Math.PI * 2);
       this.ctx.stroke();
-      this.ctx.shadowBlur = 0;
+
+      this.ctx.globalAlpha = 0.55;
+      for (let i = 0; i < 8; i++) {
+        const angle = (i / 8) * Math.PI * 2 + Date.now() / 1800;
+        this.ctx.beginPath();
+        this.ctx.arc(
+          x + Math.cos(angle) * radius,
+          drawY + spriteHeight * 0.5 + Math.sin(angle) * radius,
+          3,
+          0,
+          Math.PI * 2
+        );
+        this.ctx.fillStyle = `rgba(${shieldColor}, 0.9)`;
+        this.ctx.fill();
+      }
     }
 
+    this.ctx.restore();
+  }
+
+  /**
+   * Canvas fallback used before image decoding completes.
+   */
+  private drawPaintedWizardFallback(
+    x: number,
+    y: number,
+    wizard: 'player' | 'ai',
+    casting: SpellType | null,
+    height: number
+  ): void {
+    const scale = height / 520;
+    const robe = wizard === 'player' ? '#214f80' : '#5d254f';
+    const robeDark = wizard === 'player' ? '#0b183d' : '#1d0d2f';
+    const glow = wizard === 'player' ? '#72e7ff' : '#ff69c9';
+
+    this.ctx.save();
+    this.ctx.translate(x, y - height);
+    this.ctx.scale(scale, scale);
+
+    // Cloak and shoulders.
+    this.ctx.fillStyle = robeDark;
+    this.ctx.beginPath();
+    this.ctx.moveTo(180, 215);
+    this.ctx.lineTo(92, 474);
+    this.ctx.lineTo(268, 474);
+    this.ctx.closePath();
+    this.ctx.fill();
+    this.ctx.strokeStyle = '#090713';
+    this.ctx.lineWidth = 9;
+    this.ctx.stroke();
+
+    this.ctx.fillStyle = robe;
+    this.ctx.beginPath();
+    this.ctx.moveTo(180, 224);
+    this.ctx.lineTo(120, 442);
+    this.ctx.lineTo(240, 442);
+    this.ctx.closePath();
+    this.ctx.fill();
+
+    // Head, beard, and hat.
+    this.ctx.fillStyle = wizard === 'player' ? '#c99875' : '#92706a';
+    this.ctx.beginPath();
+    this.ctx.arc(180, 185, 38, 0, Math.PI * 2);
+    this.ctx.fill();
+    this.ctx.fillStyle = wizard === 'player' ? '#d5d6d2' : '#68616f';
+    this.ctx.beginPath();
+    this.ctx.moveTo(148, 202);
+    this.ctx.lineTo(180, 285);
+    this.ctx.lineTo(214, 202);
+    this.ctx.closePath();
+    this.ctx.fill();
+
+    this.ctx.fillStyle = robe;
+    this.ctx.beginPath();
+    this.ctx.moveTo(105, 161);
+    this.ctx.lineTo(258, 161);
+    this.ctx.lineTo(214, 135);
+    this.ctx.lineTo(204, 26);
+    this.ctx.lineTo(132, 145);
+    this.ctx.closePath();
+    this.ctx.fill();
+    this.ctx.strokeStyle = '#0b0815';
+    this.ctx.stroke();
+
+    // A clear casting silhouette replaces the old line arms.
+    this.ctx.strokeStyle = robe;
+    this.ctx.lineWidth = 34;
+    this.ctx.lineCap = 'round';
+    this.ctx.beginPath();
+    if (casting) {
+      const direction = wizard === 'player' ? 1 : -1;
+      this.ctx.moveTo(180 + direction * 28, 250);
+      this.ctx.lineTo(180 + direction * 105, 190);
+      this.ctx.lineTo(180 + direction * 150, 115);
+    } else {
+      this.ctx.moveTo(150, 248);
+      this.ctx.lineTo(108, 350);
+      this.ctx.moveTo(210, 248);
+      this.ctx.lineTo(252, 350);
+    }
+    this.ctx.stroke();
+
+    this.ctx.shadowBlur = 20;
+    this.ctx.shadowColor = glow;
+    this.ctx.fillStyle = glow;
+    this.ctx.beginPath();
+    this.ctx.arc(180, 166, 9, 0, Math.PI * 2);
+    this.ctx.fill();
     this.ctx.restore();
   }
 
@@ -1544,42 +1774,70 @@ export class Renderer {
   }
 
   /**
-   * Draw taunt bubble above AI wizard (Task 17.3)
+   * Draw a compact taunt in the AI's top-right HUD area (Task 17.3)
    * **Validates: Requirement 19.4**
    */
-  private drawTauntBubble(x: number, y: number, text: string): void {
+  private drawTauntBubble(text: string, animationProgress: number): void {
     this.ctx.save();
 
-    this.ctx.font = '14px monospace';
-    const textMetrics = this.ctx.measureText(text);
-    const bubbleWidth = textMetrics.width + 20;
-    const bubbleHeight = 30;
+    const eased = 1 - Math.pow(1 - animationProgress, 3);
+    const popupScale = 0.78 + eased * 0.22;
+    const popupOriginX = this.width - 14;
+    const popupOriginY = 74;
+    this.ctx.globalAlpha = eased;
+    this.ctx.translate(popupOriginX, popupOriginY);
+    this.ctx.scale(popupScale, popupScale);
+    this.ctx.translate(-popupOriginX, -popupOriginY);
 
-    // Speech bubble background
-    this.ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
-    this.ctx.strokeStyle = '#ffffff';
-    this.ctx.lineWidth = 2;
+    this.ctx.font = '700 5px sans-serif';
+    const maxTextWidth = Math.min(58, this.width * 0.075);
+    const words = text.trim().split(/\s+/);
+    const lines: string[] = [];
+    let line = '';
 
-    // Bubble
+    for (const word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (line && this.ctx.measureText(candidate).width > maxTextWidth) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = candidate;
+      }
+    }
+    if (line) lines.push(line);
+
+    const lineHeight = 6.5;
+    const horizontalPadding = 4;
+    const bubbleWidth = Math.min(
+      maxTextWidth + horizontalPadding * 2,
+      Math.max(32, ...lines.map(value => this.ctx.measureText(value).width + horizontalPadding * 2))
+    );
+    const bubbleHeight = Math.max(12, lines.length * lineHeight + 6);
+    const bubbleX = this.width - bubbleWidth - 14;
+    const bubbleY = 72 + (1 - eased) * 4;
+
+    this.ctx.shadowColor = 'rgba(5, 32, 72, 0.4)';
+    this.ctx.shadowBlur = 5;
+    this.ctx.shadowOffsetY = 2;
+    this.ctx.fillStyle = 'rgba(30, 116, 205, 0.96)';
+    this.ctx.strokeStyle = 'rgba(174, 224, 255, 0.9)';
+    this.ctx.lineWidth = 0.75;
     this.ctx.beginPath();
-    this.ctx.roundRect(x - bubbleWidth / 2, y, bubbleWidth, bubbleHeight, 5);
+    this.ctx.roundRect(bubbleX, bubbleY, bubbleWidth, bubbleHeight, 3);
     this.ctx.fill();
     this.ctx.stroke();
 
-    // Pointer triangle
-    this.ctx.beginPath();
-    this.ctx.moveTo(x - 10, y + bubbleHeight);
-    this.ctx.lineTo(x, y + bubbleHeight + 10);
-    this.ctx.lineTo(x + 10, y + bubbleHeight);
-    this.ctx.closePath();
-    this.ctx.fill();
-    this.ctx.stroke();
-
-    // Text
+    this.ctx.shadowBlur = 0;
     this.ctx.fillStyle = '#ffffff';
     this.ctx.textAlign = 'center';
     this.ctx.textBaseline = 'middle';
-    this.ctx.fillText(text, x, y + bubbleHeight / 2);
+    lines.forEach((value, index) => {
+      this.ctx.fillText(
+        value,
+        bubbleX + bubbleWidth / 2,
+        bubbleY + 3 + lineHeight / 2 + index * lineHeight
+      );
+    });
 
     this.ctx.restore();
   }

@@ -8,9 +8,9 @@
     },
     "damage": {
       "shield": 0,
-      "lightning": 25,
-      "fireball": 20,
-      "frost": 15
+      "lightning": 14,
+      "fireball": 11,
+      "frost": 8
     }
   },
   "counterTable": [

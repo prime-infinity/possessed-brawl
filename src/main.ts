@@ -1541,8 +1541,9 @@ export class Application {
     const ctx = this.canvas.getContext('2d');
     if (!ctx) return;
     
-    // Clear canvas
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    // Clear the visible canvas using logical CSS pixels.
+    const canvasSize = this.renderer.getDimensions();
+    ctx.clearRect(0, 0, canvasSize.width, canvasSize.height);
     
     // Draw skeleton
     this.drawSkeleton(ctx);
@@ -1661,10 +1662,7 @@ export class Application {
    * Convert normalized coordinates to canvas pixels
    */
   private normalizedToCanvas(x: number, y: number): { x: number; y: number } {
-    return {
-      x: x * this.canvas.width,
-      y: y * this.canvas.height
-    };
+    return this.renderer.normalizedToPixels(x, y);
   }
   
   /**
@@ -2079,7 +2077,10 @@ export class Application {
     } else if (this.state === AppState.ACTIVE || this.state === AppState.PRACTICING) {
       // Render skeleton + spell effects (Stage 1)
       this.renderSkeletonAndSpells();
-      this.renderWristStatusHTML();
+      if (this.wristStatusOverlay) {
+        this.wristStatusOverlay.remove();
+        this.wristStatusOverlay = null;
+      }
       this.renderSpellResultHTML();
       
       // Render game UI if in gameplay mode (Stage 2)
@@ -2154,25 +2155,33 @@ export class Application {
       tauntText: this.aiWizard?.getCurrentTaunt() || undefined
     });
     
-    // Draw spell effects if wizards are casting
+    // Draw spell effects from each illustrated wand position.
+    const { width, height } = this.renderer.getDimensions();
+    const playerWand = { x: width * 0.33, y: height * 0.43 };
+    const aiWand = { x: width * 0.67, y: height * 0.43 };
+    const playerCenter = { x: width * 0.22, y: height * 0.58 };
+    const aiCenter = { x: width * 0.78, y: height * 0.58 };
+
     if (gameState.playerWizard.currentCast) {
+      const source = gameState.playerWizard.currentCast === SpellType.SHIELD ? playerCenter : playerWand;
       this.renderer.drawEnhancedSpellEffect(
         gameState.playerWizard.currentCast,
-        gameState.playerWizard.position.x,
-        gameState.playerWizard.position.y,
-        gameState.aiWizard.position.x,
-        gameState.aiWizard.position.y,
+        source.x,
+        source.y,
+        aiCenter.x,
+        aiCenter.y,
         gameState.playerWizard.castAnimation
       );
     }
     
     if (gameState.aiWizard.currentCast) {
+      const source = gameState.aiWizard.currentCast === SpellType.SHIELD ? aiCenter : aiWand;
       this.renderer.drawEnhancedSpellEffect(
         gameState.aiWizard.currentCast,
-        gameState.aiWizard.position.x,
-        gameState.aiWizard.position.y,
-        gameState.playerWizard.position.x,
-        gameState.playerWizard.position.y,
+        source.x,
+        source.y,
+        playerCenter.x,
+        playerCenter.y,
         gameState.aiWizard.castAnimation
       );
     }

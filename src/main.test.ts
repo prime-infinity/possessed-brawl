@@ -12,6 +12,24 @@ function setupMockDOM() {
   // Create canvas
   const canvas = document.createElement('canvas');
   canvas.id = 'canvas';
+  const gradient = { addColorStop: vi.fn() };
+  const context = new Proxy<Record<string, unknown>>({}, {
+    get(target, property: string) {
+      if (!(property in target)) {
+        target[property] = property.startsWith('create')
+          ? vi.fn(() => gradient)
+          : vi.fn();
+      }
+      return target[property];
+    },
+    set(target, property: string, value) {
+      target[property] = value;
+      return true;
+    }
+  });
+  Object.defineProperty(canvas, 'getContext', {
+    value: vi.fn(() => context as unknown as CanvasRenderingContext2D)
+  });
   document.body.appendChild(canvas);
   
   // Create start button
@@ -19,6 +37,11 @@ function setupMockDOM() {
   startBtn.id = 'start-btn';
   document.body.appendChild(startBtn);
   
+  // Create practice button
+  const practiceBtn = document.createElement('button');
+  practiceBtn.id = 'practice-btn';
+  document.body.appendChild(practiceBtn);
+
   // Create loading screen
   const loadingScreen = document.createElement('div');
   loadingScreen.id = 'loading-screen';

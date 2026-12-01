@@ -67,10 +67,10 @@ export const DEFAULT_SPELL_CONFIG: SpellConfig = {
     [SpellType.FROST]: 25        // Utility spell, high cost
   },
   damage: {
-    [SpellType.SHIELD]: 0,       // No damage (defensive)
-    [SpellType.LIGHTNING]: 25,   // Highest damage
-    [SpellType.FIREBALL]: 20,    // Moderate damage
-    [SpellType.FROST]: 15        // Lowest damage
+    [SpellType.SHIELD]: 0,       // Defensive spell
+    [SpellType.LIGHTNING]: 14,   // About eight clean hits to win
+    [SpellType.FIREBALL]: 11,    // About ten clean hits to win
+    [SpellType.FROST]: 8         // Lower damage with a slow effect
   }
 };
 

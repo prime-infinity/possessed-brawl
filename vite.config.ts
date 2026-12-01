@@ -8,6 +8,12 @@ export default defineConfig({
   build: {
     target: 'es2020',
     minify: 'terser',
+    rollupOptions: {
+      input: {
+        game: 'index.html',
+        graphicsPreview: 'graphics-preview.html',
+      },
+    },
     terserOptions: {
       compress: {
         drop_console: true,

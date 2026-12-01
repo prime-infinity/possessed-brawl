@@ -48,7 +48,7 @@ export const DEFAULT_AI_CONFIG: AIConfig = {
   adaptiveWindow: 10,            // Last 10 casts
   difficultyMin: 0.5,            // 0.5x speed at minimum
   difficultyMax: 1.5,            // 1.5x speed at maximum
-  tauntDuration: 2500            // 2.5 seconds
+  tauntDuration: 4000            // 4 seconds
 };
 
 /**

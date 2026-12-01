@@ -36,6 +36,7 @@ const mockContext = {
   fill: vi.fn(),
   stroke: vi.fn(),
   fillText: vi.fn(),
+  drawImage: vi.fn(),
   measureText: vi.fn(() => ({ width: 100 })),
   createRadialGradient: vi.fn(() => ({
     addColorStop: vi.fn()
@@ -48,6 +49,7 @@ const mockContext = {
   translate: vi.fn(),
   rotate: vi.fn(),
   scale: vi.fn(),
+  setTransform: vi.fn(),
   roundRect: vi.fn(),
 };
 
@@ -183,8 +185,11 @@ describe('Renderer - Stage 2 Features (Task 17)', () => {
         renderer.drawGameUI(gameState);
       }).not.toThrow();
       
-      // Verify bars were drawn (fillRect called multiple times)
-      expect(mockContext.fillRect).toHaveBeenCalled();
+      // Verify bars were drawn at the top corners.
+      expect(mockContext.fillRect).toHaveBeenCalledWith(16, 39, 192, 9);
+      expect(mockContext.fillRect).toHaveBeenCalledWith(592, 39, 192, 9);
+      expect(mockContext.fillRect).toHaveBeenCalledWith(16, 52, 192, 6);
+      expect(mockContext.fillRect).toHaveBeenCalledWith(592, 52, 192, 6);
     });
 
     it('should handle different health levels', () => {
@@ -306,60 +311,33 @@ describe('Renderer - Stage 2 Features (Task 17)', () => {
     });
   });
 
-  describe('Task 17.5: Debug overlay with game state', () => {
-    it('should show game state in debug mode', () => {
+  describe('Task 17.5: Clean production view', () => {
+    it('should remove the old debug stats div', () => {
+      const staleOverlay = document.createElement('div');
+      staleOverlay.id = 'debug-overlay';
+      document.body.appendChild(staleOverlay);
+
       renderer.setDebugMode(true);
-
-      const gameState = {
-        roundTimer: '1:30',
-        playerScore: 100,
-        aiScore: 50,
-        playerCombo: 2,
-        aiCombo: 0,
-        playerHealth: 80,
-        aiHealth: 60,
-        playerMana: 70,
-        aiMana: 50,
-        playerCasting: SpellType.FIREBALL,
-        aiCasting: null,
-        playerShield: true,
-        aiShield: false
-      };
-
-      renderer.updateState({ game: gameState });
+      renderer.updateState({
+        game: {
+          roundTimer: '1:30',
+          playerScore: 100,
+          aiScore: 50,
+          playerCombo: 2,
+          aiCombo: 0,
+          playerHealth: 80,
+          aiHealth: 60,
+          playerMana: 70,
+          aiMana: 50,
+          playerCasting: null,
+          aiCasting: null,
+          playerShield: false,
+          aiShield: false
+        }
+      });
       renderer.renderFrame();
 
-      // Check that debug overlay was created
-      const overlay = document.getElementById('debug-overlay');
-      expect(overlay).toBeTruthy();
-    });
-
-    it('should include health and mana in debug info', () => {
-      renderer.setDebugMode(true);
-
-      const gameState = {
-        roundTimer: '1:30',
-        playerScore: 100,
-        aiScore: 50,
-        playerCombo: 2,
-        aiCombo: 0,
-        playerHealth: 80,
-        aiHealth: 60,
-        playerMana: 70,
-        aiMana: 50,
-        playerCasting: null,
-        aiCasting: null,
-        playerShield: false,
-        aiShield: false
-      };
-
-      renderer.updateState({ game: gameState });
-      renderer.renderFrame();
-
-      const overlay = document.getElementById('debug-overlay');
-      const overlayText = overlay?.innerHTML || '';
-      expect(overlayText).toContain('Health');
-      expect(overlayText).toContain('Mana');
+      expect(document.getElementById('debug-overlay')).toBeNull();
     });
   });
 

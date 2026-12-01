@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "graphics": "vite --open /graphics-preview.html",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",

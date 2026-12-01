@@ -59,15 +59,15 @@ describe('SpellSystem', () => {
     });
 
     it('should return correct damage for Lightning', () => {
-      expect(spellSystem.getDamage(SpellType.LIGHTNING)).toBe(25);
+      expect(spellSystem.getDamage(SpellType.LIGHTNING)).toBe(14);
     });
 
     it('should return correct damage for Fireball', () => {
-      expect(spellSystem.getDamage(SpellType.FIREBALL)).toBe(20);
+      expect(spellSystem.getDamage(SpellType.FIREBALL)).toBe(11);
     });
 
     it('should return correct damage for Frost', () => {
-      expect(spellSystem.getDamage(SpellType.FROST)).toBe(15);
+      expect(spellSystem.getDamage(SpellType.FROST)).toBe(8);
     });
 
     it('should return all spell damage values', () => {
@@ -78,7 +78,7 @@ describe('SpellSystem', () => {
     it('should allow updating spell damage', () => {
       spellSystem.setDamage({ [SpellType.LIGHTNING]: 35 });
       expect(spellSystem.getDamage(SpellType.LIGHTNING)).toBe(35);
-      expect(spellSystem.getDamage(SpellType.FIREBALL)).toBe(20); // unchanged
+      expect(spellSystem.getDamage(SpellType.FIREBALL)).toBe(11); // unchanged
     });
   });
 
@@ -182,7 +182,7 @@ describe('SpellSystem', () => {
     it('should deal damage with Fireball when no shield', () => {
       const result = spellSystem.resolveSpell(SpellType.FIREBALL, attacker, defender);
       expect(result.blocked).toBe(false);
-      expect(result.damage).toBe(20);
+      expect(result.damage).toBe(11);
       expect(result.shieldBroken).toBe(false);
     });
 
@@ -190,14 +190,14 @@ describe('SpellSystem', () => {
       defender.activeShield = true;
       const result = spellSystem.resolveSpell(SpellType.LIGHTNING, attacker, defender);
       expect(result.shieldBroken).toBe(true);
-      expect(result.damage).toBe(25);
+      expect(result.damage).toBe(14);
       expect(result.blocked).toBe(false);
       expect(result.counterEffect).toBe('Lightning breaks Shield');
     });
 
     it('should deal damage with Lightning when no shield', () => {
       const result = spellSystem.resolveSpell(SpellType.LIGHTNING, attacker, defender);
-      expect(result.damage).toBe(25);
+      expect(result.damage).toBe(14);
       expect(result.shieldBroken).toBe(false);
       expect(result.blocked).toBe(false);
     });
@@ -205,7 +205,7 @@ describe('SpellSystem', () => {
     it('should apply frost slow effect and deal damage', () => {
       const result = spellSystem.resolveSpell(SpellType.FROST, attacker, defender);
       expect(result.frostApplied).toBe(true);
-      expect(result.damage).toBe(15);
+      expect(result.damage).toBe(8);
       expect(result.blocked).toBe(false);
       expect(result.counterEffect).toBe('Frost slows opponent');
     });
@@ -220,7 +220,7 @@ describe('SpellSystem', () => {
     it('should bypass shield with Frost', () => {
       defender.activeShield = true;
       const result = spellSystem.resolveSpell(SpellType.FROST, attacker, defender);
-      expect(result.damage).toBe(15);
+      expect(result.damage).toBe(8);
       expect(result.frostApplied).toBe(true);
       expect(result.blocked).toBe(false);
     });
@@ -234,7 +234,7 @@ describe('SpellSystem', () => {
       spellSystem.resetToDefaults();
       
       expect(spellSystem.getManaCost(SpellType.SHIELD)).toBe(20);
-      expect(spellSystem.getDamage(SpellType.LIGHTNING)).toBe(25);
+      expect(spellSystem.getDamage(SpellType.LIGHTNING)).toBe(14);
     });
 
     it('should export configuration as JSON', () => {
@@ -292,9 +292,9 @@ describe('SpellSystem', () => {
     it('should have correct default spell damage', () => {
       expect(DEFAULT_SPELL_CONFIG.damage).toEqual({
         [SpellType.SHIELD]: 0,
-        [SpellType.LIGHTNING]: 25,
-        [SpellType.FIREBALL]: 20,
-        [SpellType.FROST]: 15
+        [SpellType.LIGHTNING]: 14,
+        [SpellType.FIREBALL]: 11,
+        [SpellType.FROST]: 8
       });
     });
 

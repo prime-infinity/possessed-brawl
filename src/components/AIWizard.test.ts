@@ -359,9 +359,11 @@ describe('AIWizard', () => {
       ai.triggerTaunt('player_combo', comboState);
       expect(ai.getCurrentTaunt()).not.toBeNull();
 
-      // Update past taunt duration (2500ms)
+      // Taunt remains visible for most of its four-second duration.
       ai.update(3000);
+      expect(ai.getCurrentTaunt()).not.toBeNull();
 
+      ai.update(1100);
       expect(ai.getCurrentTaunt()).toBeNull();
     });
 
