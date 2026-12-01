@@ -1409,6 +1409,13 @@ export class Application {
     
     // Remove initial instructions once landmarks are detected
     this.removeInitialInstructions();
+
+    // Status effects lock player input until their timer expires.
+    if (this.inGameplayMode && this.gameEngine?.getPlayerWizard().statusEffect) {
+      this.offHandArmed = false;
+      this.currentTrail = [];
+      return;
+    }
     
     const leftWrist = this.currentLandmarks.points[15]; // OFF-HAND
     const rightWrist = this.currentLandmarks.points[16]; // WAND HAND
@@ -1511,6 +1518,8 @@ export class Application {
       // Check for taunt triggers
       this.aiWizard.triggerTaunt('player_cast', this.gameEngine.getState());
     } else {
+      this.lastRecognizedSpell = null;
+      this.spellDisplayTimer = 0;
       console.log(`✗ Spell cast failed: ${castResult.reason}`);
       
       // Record failed cast
@@ -2178,6 +2187,10 @@ export class Application {
         aiCasting: gameState.aiWizard.currentCast,
         playerShield: gameState.playerWizard.activeShield,
         aiShield: gameState.aiWizard.activeShield,
+        playerStatus: gameState.playerWizard.statusEffect,
+        aiStatus: gameState.aiWizard.statusEffect,
+        playerStatusTime: gameState.playerWizard.statusTimeRemaining,
+        aiStatusTime: gameState.aiWizard.statusTimeRemaining,
         tauntText: this.aiWizard?.getCurrentTaunt() || undefined
       }
     });
@@ -2197,6 +2210,10 @@ export class Application {
       aiCasting: gameState.aiWizard.currentCast,
       playerShield: gameState.playerWizard.activeShield,
       aiShield: gameState.aiWizard.activeShield,
+      playerStatus: gameState.playerWizard.statusEffect,
+      aiStatus: gameState.aiWizard.statusEffect,
+      playerStatusTime: gameState.playerWizard.statusTimeRemaining,
+      aiStatusTime: gameState.aiWizard.statusTimeRemaining,
       tauntText: this.aiWizard?.getCurrentTaunt() || undefined
     });
     
@@ -2215,6 +2232,10 @@ export class Application {
       aiCasting: gameState.aiWizard.currentCast,
       playerShield: gameState.playerWizard.activeShield,
       aiShield: gameState.aiWizard.activeShield,
+      playerStatus: gameState.playerWizard.statusEffect,
+      aiStatus: gameState.aiWizard.statusEffect,
+      playerStatusTime: gameState.playerWizard.statusTimeRemaining,
+      aiStatusTime: gameState.aiWizard.statusTimeRemaining,
       tauntText: this.aiWizard?.getCurrentTaunt() || undefined
     });
     

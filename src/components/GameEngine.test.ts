@@ -304,6 +304,63 @@ describe('GameEngine', () => {
     });
   });
 
+  describe('Impact Status Effects', () => {
+    it('should stun and lock the AI after Lightning', () => {
+      engine.startRound();
+
+      engine.castPlayerSpell({
+        type: SpellType.LIGHTNING,
+        confidence: 1,
+        matchScore: 0,
+        timestamp: Date.now()
+      });
+
+      expect(engine.getAIWizard().statusEffect).toBe('stunned');
+      expect(engine.getAIWizard().statusTimeRemaining).toBe(1000);
+      expect(engine.castAISpell(SpellType.FIREBALL).success).toBe(false);
+
+      engine.update(1000);
+      expect(engine.getAIWizard().statusEffect).toBeNull();
+      expect(engine.castAISpell(SpellType.FIREBALL).success).toBe(true);
+    });
+
+    it('should burn and lock the AI when Fireball lands', () => {
+      engine.startRound();
+
+      engine.castPlayerSpell({
+        type: SpellType.FIREBALL,
+        confidence: 1,
+        matchScore: 0,
+        timestamp: Date.now()
+      });
+
+      expect(engine.getAIWizard().statusEffect).toBeNull();
+      engine.update(1000);
+      expect(engine.getAIWizard().statusEffect).toBe('burning');
+      expect(engine.castAISpell(SpellType.LIGHTNING).success).toBe(false);
+    });
+
+    it('should freeze and lock the AI when Frost lands', () => {
+      engine.startRound();
+
+      engine.castPlayerSpell({
+        type: SpellType.FROST,
+        confidence: 1,
+        matchScore: 0,
+        timestamp: Date.now()
+      });
+
+      engine.update(1000);
+      expect(engine.getAIWizard().statusEffect).toBe('frozen');
+      expect(engine.getAIWizard().statusTimeRemaining).toBe(1000);
+      expect(engine.castAISpell(SpellType.SHIELD).success).toBe(false);
+
+      engine.update(1000);
+      expect(engine.getAIWizard().statusEffect).toBeNull();
+      expect(engine.getAIWizard().frostSlowed).toBe(false);
+    });
+  });
+
   describe('Round Management', () => {
     it('should start round in fighting state', () => {
       engine.startRound();

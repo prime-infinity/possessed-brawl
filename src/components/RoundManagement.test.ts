@@ -242,6 +242,7 @@ describe('Scoring System', () => {
       gameEngine.castPlayerSpell({ type: SpellType.LIGHTNING, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
       gameEngine.update(1150);
       expect(gameEngine.getPlayerCombo()).toBe(2);
+      gameEngine.update(1000); // Let the AI recover before defending.
 
       gameEngine.castAISpell(SpellType.SHIELD);
       gameEngine.castPlayerSpell({ type: SpellType.FIREBALL, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
@@ -255,10 +256,12 @@ describe('Scoring System', () => {
       gameEngine.update(1150);
       expect(gameEngine.getPlayerCombo()).toBe(1);
       expect(gameEngine.getAICombo()).toBe(0);
+      gameEngine.update(1000); // AI recovers from burning.
 
       gameEngine.castAISpell(SpellType.LIGHTNING);
       expect(gameEngine.getPlayerCombo()).toBe(0);
       expect(gameEngine.getAICombo()).toBe(1);
+      gameEngine.update(1000); // Player recovers from the stun.
 
       gameEngine.castPlayerSpell({ type: SpellType.FROST, confidence: 1.0, matchScore: 0, timestamp: Date.now() });
       gameEngine.update(1000);

@@ -148,6 +148,8 @@ describe('SpellSystem', () => {
         position: { x: 0, y: 0 },
         activeShield: false,
         frostSlowed: false,
+        statusEffect: null,
+        statusTimeRemaining: 0,
         currentCast: null,
         castAnimation: 0
       };
@@ -158,6 +160,8 @@ describe('SpellSystem', () => {
         position: { x: 100, y: 0 },
         activeShield: false,
         frostSlowed: false,
+        statusEffect: null,
+        statusTimeRemaining: 0,
         currentCast: null,
         castAnimation: 0
       };

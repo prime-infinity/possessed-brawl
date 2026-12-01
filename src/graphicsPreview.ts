@@ -1,8 +1,9 @@
 import { Renderer } from './components/Renderer';
 import { SpellType } from './types';
+import type { WizardStatusEffect } from './components/GameEngine';
 
 type Side = 'player' | 'ai';
-type CastState = { spell: SpellType; startedAt: number } | null;
+type CastState = { spell: SpellType; startedAt: number; impacted: boolean } | null;
 
 function requireElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -25,6 +26,10 @@ const scene = {
   aiShield: false,
   playerCast: null as CastState,
   aiCast: null as CastState,
+  playerStatus: null as WizardStatusEffect | null,
+  aiStatus: null as WizardStatusEffect | null,
+  playerStatusUntil: 0,
+  aiStatusUntil: 0,
   playerScore: 120,
   aiScore: 90,
   playerCombo: 2,
@@ -42,8 +47,21 @@ const spellNames: Record<SpellType, string> = {
   [SpellType.SHIELD]: 'Shield'
 };
 
+function applyStatus(side: Side, effect: WizardStatusEffect): void {
+  const until = performance.now() + 1000;
+  if (side === 'player') {
+    scene.playerStatus = effect;
+    scene.playerStatusUntil = until;
+    scene.playerCast = null;
+  } else {
+    scene.aiStatus = effect;
+    scene.aiStatusUntil = until;
+    scene.aiCast = null;
+  }
+}
+
 function cast(side: Side, spell: SpellType): void {
-  const nextCast = { spell, startedAt: performance.now() };
+  const nextCast = { spell, startedAt: performance.now(), impacted: false };
   if (side === 'player') {
     scene.playerCast = nextCast;
     scene.playerMana = Math.max(0, scene.playerMana - 8);
@@ -52,6 +70,10 @@ function cast(side: Side, spell: SpellType): void {
     scene.aiCast = nextCast;
     scene.aiMana = Math.max(0, scene.aiMana - 8);
     if (spell === SpellType.SHIELD) scene.aiShield = true;
+  }
+
+  if (spell === SpellType.LIGHTNING) {
+    applyStatus(side === 'player' ? 'ai' : 'player', 'stunned');
   }
   status.textContent = `${side === 'player' ? 'Player' : 'AI'} casts ${spellNames[spell]}`;
 }
@@ -143,6 +165,10 @@ function resetScene(): void {
   scene.aiShield = false;
   scene.playerCast = null;
   scene.aiCast = null;
+  scene.playerStatus = null;
+  scene.aiStatus = null;
+  scene.playerStatusUntil = 0;
+  scene.aiStatusUntil = 0;
   scene.playerScore = 120;
   scene.aiScore = 90;
   document.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(input => {
@@ -178,6 +204,13 @@ function drawCast(side: Side, castState: CastState, now: number): void {
     progress
   );
 
+  if (elapsed >= 1000 && !castState.impacted) {
+    castState.impacted = true;
+    const targetSide: Side = side === 'player' ? 'ai' : 'player';
+    if (castState.spell === SpellType.FIREBALL) applyStatus(targetSide, 'burning');
+    if (castState.spell === SpellType.FROST) applyStatus(targetSide, 'frozen');
+  }
+
   if (elapsed >= 1050) {
     if (side === 'player') scene.playerCast = null;
     else scene.aiCast = null;
@@ -187,6 +220,8 @@ function drawCast(side: Side, castState: CastState, now: number): void {
 function frame(now: number): void {
   scene.playerMana = Math.min(100, scene.playerMana + 0.025);
   scene.aiMana = Math.min(100, scene.aiMana + 0.025);
+  if (scene.playerStatus && now >= scene.playerStatusUntil) scene.playerStatus = null;
+  if (scene.aiStatus && now >= scene.aiStatusUntil) scene.aiStatus = null;
 
   renderer.updateState({
     game: {
@@ -203,6 +238,10 @@ function frame(now: number): void {
       aiCasting: scene.aiCast?.spell ?? null,
       playerShield: scene.playerShield,
       aiShield: scene.aiShield,
+      playerStatus: scene.playerStatus,
+      aiStatus: scene.aiStatus,
+      playerStatusTime: Math.max(0, scene.playerStatusUntil - now),
+      aiStatusTime: Math.max(0, scene.aiStatusUntil - now),
       tauntText: scene.taunt
     }
   });

@@ -32,6 +32,7 @@ const mockContext = {
   closePath: vi.fn(),
   moveTo: vi.fn(),
   lineTo: vi.fn(),
+  quadraticCurveTo: vi.fn(),
   arc: vi.fn(),
   fill: vi.fn(),
   stroke: vi.fn(),
@@ -84,6 +85,18 @@ describe('Renderer - Stage 2 Features (Task 17)', () => {
     if (canvas && canvas.parentNode) {
       document.body.removeChild(canvas);
     }
+  });
+
+  describe('Responsive canvas sizing', () => {
+    it('should remeasure every visible viewport size', () => {
+      Object.defineProperty(canvas, 'clientWidth', { configurable: true, value: 640 });
+      Object.defineProperty(canvas, 'clientHeight', { configurable: true, value: 360 });
+      expect(renderer.getDimensions()).toEqual({ width: 640, height: 360 });
+
+      Object.defineProperty(canvas, 'clientWidth', { configurable: true, value: 960 });
+      Object.defineProperty(canvas, 'clientHeight', { configurable: true, value: 540 });
+      expect(renderer.getDimensions()).toEqual({ width: 960, height: 540 });
+    });
   });
 
   describe('Haunted scene framing', () => {
@@ -171,6 +184,39 @@ describe('Renderer - Stage 2 Features (Task 17)', () => {
       expect(() => {
         renderer.drawWizards(gameState);
       }).not.toThrow();
+    });
+
+    it('should draw frozen and burning status visuals', () => {
+      const baseState = {
+        roundTimer: '1:30', playerScore: 0, aiScore: 0,
+        playerCombo: 0, aiCombo: 0, playerHealth: 100, aiHealth: 100,
+        playerMana: 100, aiMana: 100, playerCasting: null, aiCasting: null,
+        playerShield: false, aiShield: false, playerStatusTime: 1800, aiStatusTime: 1800
+      };
+
+      expect(() => renderer.drawWizards({
+        ...baseState,
+        playerStatus: 'frozen',
+        aiStatus: 'burning'
+      })).not.toThrow();
+    });
+
+    it('should shake the screen once when Lightning stuns', () => {
+      vi.useFakeTimers();
+      const gameState = {
+        roundTimer: '1:30', playerScore: 0, aiScore: 0,
+        playerCombo: 0, aiCombo: 0, playerHealth: 100, aiHealth: 100,
+        playerMana: 100, aiMana: 100, playerCasting: null, aiCasting: null,
+        playerShield: false, aiShield: false,
+        playerStatus: null, aiStatus: 'stunned' as const,
+        playerStatusTime: 0, aiStatusTime: 2000
+      };
+
+      renderer.drawWizards(gameState);
+      expect(canvas.classList.contains('screen-shake')).toBe(true);
+      vi.advanceTimersByTime(300);
+      expect(canvas.classList.contains('screen-shake')).toBe(false);
+      vi.useRealTimers();
     });
   });
 

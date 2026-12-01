@@ -43,6 +43,14 @@
       border-radius: 999px; background: rgba(8,13,24,.78); color: #bdefff; font-size: 12px; letter-spacing: .04em;
     }
     .hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); color: rgba(235,225,239,.58); font-size: 11px; }
+    #preview-canvas.screen-shake { animation: preview-shake 260ms ease-out; }
+    @keyframes preview-shake {
+      0%,100% { transform: translate(0,0); }
+      20% { transform: translate(-2px,1px); }
+      40% { transform: translate(2px,-1px); }
+      60% { transform: translate(-1px,0); }
+      80% { transform: translate(1px,0); }
+    }
     @media (max-height: 680px) { .lab { transform: scale(.86); transform-origin: top left; } }
   </style>
 </head>

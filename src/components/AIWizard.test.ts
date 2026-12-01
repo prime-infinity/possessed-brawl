@@ -22,6 +22,8 @@ function createMockGameState(overrides: Partial<GameState> = {}): GameState {
       position: { x: 200, y: 300 },
       activeShield: false,
       frostSlowed: false,
+      statusEffect: null,
+      statusTimeRemaining: 0,
       currentCast: null,
       castAnimation: 0
     },
@@ -31,6 +33,8 @@ function createMockGameState(overrides: Partial<GameState> = {}): GameState {
       position: { x: 600, y: 300 },
       activeShield: false,
       frostSlowed: false,
+      statusEffect: null,
+      statusTimeRemaining: 0,
       currentCast: null,
       castAnimation: 0
     },

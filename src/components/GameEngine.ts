@@ -27,12 +27,16 @@ export enum MatchState {
  * Individual wizard state
  * **Validates: Requirements 13.1-13.4, 14.1-14.2**
  */
+export type WizardStatusEffect = 'stunned' | 'frozen' | 'burning';
+
 export interface WizardState {
   health: number;          // 0-100
   mana: number;            // 0-100
   position: { x: number; y: number };
   activeShield: boolean;
-  frostSlowed: boolean;    // Next cast delayed
+  frostSlowed: boolean;    // Kept for compatibility with existing rules
+  statusEffect: WizardStatusEffect | null;
+  statusTimeRemaining: number; // Milliseconds
   currentCast: SpellType | null;
   castAnimation: number;   // Progress 0-1
 }
@@ -103,6 +107,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   roundWinBonus: 100   // 100 points for winning a round
 };
 
+export const STATUS_EFFECT_DURATION = 1000;
+
 /**
  * Game Engine - Core system managing wizard duel
  * 
@@ -160,6 +166,8 @@ export class GameEngine {
       position,
       activeShield: false,
       frostSlowed: false,
+      statusEffect: null,
+      statusTimeRemaining: 0,
       currentCast: null,
       castAnimation: 0
     };
@@ -180,6 +188,10 @@ export class GameEngine {
       this.state.roundTimer = 0;
       this.endRound();
     }
+
+    // Status effects lock actions for one second.
+    this.updateStatusEffect(this.state.playerWizard, deltaTime);
+    this.updateStatusEffect(this.state.aiWizard, deltaTime);
 
     // Regenerate mana for idle wizards
     this.updateMana(this.state.playerWizard, deltaTime);
@@ -218,7 +230,17 @@ export class GameEngine {
     if (caster === 'player') this.pendingPlayerImpact = null;
     else this.pendingAIImpact = null;
 
-    this.applyResolution(pending.caster, pending.resolution);
+    this.applyResolution(pending.caster, pending.spell, pending.resolution);
+  }
+
+  private updateStatusEffect(wizard: WizardState, deltaTime: number): void {
+    if (!wizard.statusEffect) return;
+
+    wizard.statusTimeRemaining = Math.max(0, wizard.statusTimeRemaining - deltaTime);
+    if (wizard.statusTimeRemaining === 0) {
+      if (wizard.statusEffect === 'frozen') wizard.frostSlowed = false;
+      wizard.statusEffect = null;
+    }
   }
 
   /**
@@ -273,6 +295,15 @@ export class GameEngine {
   ): CastResult {
     const manaCost = this.spellSystem.getManaCost(spellType);
 
+    if (attacker.statusEffect && attacker.statusTimeRemaining > 0) {
+      return {
+        success: false,
+        spell: spellType,
+        manaCost,
+        reason: `${attacker.statusEffect} for ${Math.ceil(attacker.statusTimeRemaining / 1000)}s`
+      };
+    }
+
     if (attacker.currentCast !== null) {
       return {
         success: false,
@@ -313,7 +344,7 @@ export class GameEngine {
     }
 
     // Lightning and Shield resolve immediately.
-    this.applyResolution(caster, resolution);
+    this.applyResolution(caster, spellType, resolution);
     return {
       success: true,
       spell: spellType,
@@ -323,7 +354,11 @@ export class GameEngine {
     };
   }
 
-  private applyResolution(caster: 'player' | 'ai', resolution: SpellResolution): void {
+  private applyResolution(
+    caster: 'player' | 'ai',
+    spellType: SpellType,
+    resolution: SpellResolution
+  ): void {
     const attacker = caster === 'player' ? this.state.playerWizard : this.state.aiWizard;
     const defender = caster === 'player' ? this.state.aiWizard : this.state.playerWizard;
 
@@ -333,6 +368,17 @@ export class GameEngine {
 
     if (resolution.damage > 0) {
       defender.health = Math.max(0, defender.health - resolution.damage);
+
+      const statusBySpell: Partial<Record<SpellType, WizardStatusEffect>> = {
+        [SpellType.LIGHTNING]: 'stunned',
+        [SpellType.FROST]: 'frozen',
+        [SpellType.FIREBALL]: 'burning'
+      };
+      const status = statusBySpell[spellType];
+      if (status && defender.health > 0) {
+        this.applyStatusEffect(caster === 'player' ? 'ai' : 'player', status);
+      }
+
       if (defender.health <= 0) this.endRound();
     }
 
@@ -342,6 +388,21 @@ export class GameEngine {
       manaCost: 0,
       resolution
     });
+  }
+
+  private applyStatusEffect(
+    target: 'player' | 'ai',
+    effect: WizardStatusEffect
+  ): void {
+    const wizard = target === 'player' ? this.state.playerWizard : this.state.aiWizard;
+    wizard.statusEffect = effect;
+    wizard.statusTimeRemaining = STATUS_EFFECT_DURATION;
+    wizard.currentCast = null;
+    wizard.castAnimation = 0;
+
+    // Getting hit interrupts any spell still travelling from that wizard.
+    if (target === 'player') this.pendingPlayerImpact = null;
+    else this.pendingAIImpact = null;
   }
 
   private updateCombatRewards(caster: 'player' | 'ai', result: CastResult): void {
@@ -441,8 +502,14 @@ export class GameEngine {
     this.pendingAIImpact = null;
     this.state.playerWizard.currentCast = null;
     this.state.playerWizard.castAnimation = 0;
+    this.state.playerWizard.statusEffect = null;
+    this.state.playerWizard.statusTimeRemaining = 0;
+    this.state.playerWizard.frostSlowed = false;
     this.state.aiWizard.currentCast = null;
     this.state.aiWizard.castAnimation = 0;
+    this.state.aiWizard.statusEffect = null;
+    this.state.aiWizard.statusTimeRemaining = 0;
+    this.state.aiWizard.frostSlowed = false;
     this.state.matchState = MatchState.FIGHTING;
     this.state.roundTimer = this.config.roundDuration;
   }

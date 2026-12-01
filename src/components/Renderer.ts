@@ -15,6 +15,7 @@
 
 import { Landmarks, DetectedMove, BaselineData, RecognizedSpell, OffHandState, TrailPoint, WandHand, SpellType } from '../types';
 import { PoseLandmark } from '../types/pose';
+import type { WizardStatusEffect } from './GameEngine';
 
 /**
  * LocalStorage key for storing debug mode preference
@@ -95,6 +96,10 @@ export interface RenderState {
     aiCasting: SpellType | null;      // Current spell being cast
     playerShield: boolean;     // Whether player has active shield
     aiShield: boolean;         // Whether AI has active shield
+    playerStatus?: WizardStatusEffect | null;
+    aiStatus?: WizardStatusEffect | null;
+    playerStatusTime?: number;
+    aiStatusTime?: number;
     tauntText?: string;        // Current AI taunt text
   };
   
@@ -135,6 +140,8 @@ export class Renderer {
   private currentState: RenderState = {};
   private lastTauntText: string | null = null;
   private tauntAnimationStartedAt = 0;
+  private playerWasStunned = false;
+  private aiWasStunned = false;
   
   // Canvas dimensions use CSS pixels. The backing store uses device pixels.
   private width = 0;
@@ -1296,6 +1303,9 @@ export class Renderer {
    * Get canvas dimensions
    */
   public getDimensions(): { width: number; height: number } {
+    // The canvas may have been hidden during construction.
+    // Re-measure here because the main game draws through public methods.
+    this.resizeCanvas();
     return {
       width: this.width,
       height: this.height
@@ -1545,15 +1555,37 @@ export class Renderer {
 
     this.ctx.save();
 
+    const playerStunned = gameState.playerStatus === 'stunned';
+    const aiStunned = gameState.aiStatus === 'stunned';
+    if ((playerStunned && !this.playerWasStunned) || (aiStunned && !this.aiWasStunned)) {
+      this.triggerScreenShake();
+    }
+    this.playerWasStunned = playerStunned;
+    this.aiWasStunned = aiStunned;
+
     // Player wizard on left side
     const playerX = this.width * 0.22;
     const playerY = this.height * 0.84;
-    this.drawIllustratedWizard(playerX, playerY, 'player', gameState.playerCasting, gameState.playerShield);
+    this.drawIllustratedWizard(
+      playerX,
+      playerY,
+      'player',
+      gameState.playerCasting,
+      gameState.playerShield,
+      gameState.playerStatus ?? null
+    );
 
     // AI wizard on right side
     const aiX = this.width * 0.78;
     const aiY = this.height * 0.84;
-    this.drawIllustratedWizard(aiX, aiY, 'ai', gameState.aiCasting, gameState.aiShield);
+    this.drawIllustratedWizard(
+      aiX,
+      aiY,
+      'ai',
+      gameState.aiCasting,
+      gameState.aiShield,
+      gameState.aiStatus ?? null
+    );
 
     // Draw a small chat popover in the AI's top-right HUD area.
     if (gameState.tauntText) {
@@ -1580,16 +1612,25 @@ export class Renderer {
     y: number,
     wizard: 'player' | 'ai',
     casting: SpellType | null,
-    hasShield: boolean
+    hasShield: boolean,
+    status: WizardStatusEffect | null
   ): void {
     this.ctx.save();
 
-    const bob = Math.sin(Date.now() / 430 + (wizard === 'ai' ? Math.PI : 0)) * 3;
+    if (status === 'stunned') {
+      x += Math.sin(Date.now() / 28) * 3;
+      y += Math.cos(Date.now() / 37) * 1.5;
+    }
+
+    const bob = status === 'frozen'
+      ? 0
+      : Math.sin(Date.now() / 430 + (wizard === 'ai' ? Math.PI : 0)) * 3;
+    const effectiveCasting = status ? null : casting;
     const spriteHeight = Math.min(this.height * 0.58, 470);
     const image = wizard === 'player'
-      ? (casting ? this.art.playerCast : this.art.playerIdle)
-      : (casting ? this.art.aiCast : this.art.aiIdle);
-    const fallbackRatio = casting ? 430 / 520 : 360 / 520;
+      ? (effectiveCasting ? this.art.playerCast : this.art.playerIdle)
+      : (effectiveCasting ? this.art.aiCast : this.art.aiIdle);
+    const fallbackRatio = effectiveCasting ? 430 / 520 : 360 / 520;
     const aspect = image.naturalWidth > 0 ? image.naturalWidth / image.naturalHeight : fallbackRatio;
     const spriteWidth = spriteHeight * aspect;
     const drawX = x - spriteWidth / 2;
@@ -1605,15 +1646,23 @@ export class Renderer {
     this.ctx.fill();
 
     if (image.complete && image.naturalWidth > 0) {
+      if (status === 'frozen') {
+        this.ctx.filter = 'grayscale(0.25) hue-rotate(145deg) saturate(1.8) brightness(1.12)';
+      }
       this.ctx.drawImage(image, drawX, drawY, spriteWidth, spriteHeight);
+      this.ctx.filter = 'none';
     } else {
-      this.drawPaintedWizardFallback(x, y + bob, wizard, casting, spriteHeight);
+      this.drawPaintedWizardFallback(x, y + bob, wizard, effectiveCasting, spriteHeight);
     }
 
-    if (casting) {
+    if (effectiveCasting) {
       const handX = wizard === 'player' ? x + spriteWidth * 0.47 : x - spriteWidth * 0.47;
       const handY = drawY + spriteHeight * 0.2;
-      this.drawWandGlow(handX, handY, casting);
+      this.drawWandGlow(handX, handY, effectiveCasting);
+    }
+
+    if (status) {
+      this.drawWizardStatusEffect(status, x, drawY, spriteWidth, spriteHeight);
     }
 
     if (hasShield) {
@@ -1640,6 +1689,97 @@ export class Renderer {
           Math.PI * 2
         );
         this.ctx.fillStyle = `rgba(${shieldColor}, 0.9)`;
+        this.ctx.fill();
+      }
+    }
+
+    this.ctx.restore();
+  }
+
+  private triggerScreenShake(): void {
+    this.canvas.classList.remove('screen-shake');
+    // Restart the CSS animation for each new Lightning impact.
+    void this.canvas.offsetWidth;
+    this.canvas.classList.add('screen-shake');
+    window.setTimeout(() => this.canvas.classList.remove('screen-shake'), 300);
+  }
+
+  private drawWizardStatusEffect(
+    status: WizardStatusEffect,
+    x: number,
+    y: number,
+    width: number,
+    height: number
+  ): void {
+    this.ctx.save();
+    const now = Date.now();
+    const centerY = y + height * 0.5;
+
+    if (status === 'stunned') {
+      this.ctx.strokeStyle = '#fff36d';
+      this.ctx.lineWidth = 2;
+      this.ctx.shadowBlur = 8;
+      this.ctx.shadowColor = '#ffe95a';
+      for (let i = 0; i < 2; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const startX = x + side * width * (0.34 + i * 0.04);
+        const startY = y + height * (0.18 + i * 0.22);
+        this.ctx.beginPath();
+        this.ctx.moveTo(startX, startY);
+        this.ctx.lineTo(startX - side * 7, startY + 9);
+        this.ctx.lineTo(startX + side * 2, startY + 16);
+        this.ctx.lineTo(startX - side * 6, startY + 27);
+        this.ctx.stroke();
+      }
+    }
+
+    if (status === 'frozen') {
+      this.ctx.fillStyle = 'rgba(90, 210, 255, 0.1)';
+      this.ctx.strokeStyle = 'rgba(181, 240, 255, 0.68)';
+      this.ctx.lineWidth = 2;
+      this.ctx.shadowBlur = 8;
+      this.ctx.shadowColor = 'rgba(91, 217, 255, 0.8)';
+      this.ctx.beginPath();
+      this.ctx.arc(x, centerY, width * 0.48, 0, Math.PI * 2);
+      this.ctx.fill();
+      this.ctx.stroke();
+
+      for (let i = 0; i < 5; i++) {
+        const angle = (i / 5) * Math.PI * 2;
+        const shardX = x + Math.cos(angle) * width * 0.46;
+        const shardY = centerY + Math.sin(angle) * width * 0.46;
+        this.ctx.save();
+        this.ctx.translate(shardX, shardY);
+        this.ctx.rotate(angle + Math.PI / 2);
+        this.ctx.fillStyle = 'rgba(190, 245, 255, 0.88)';
+        this.ctx.beginPath();
+        this.ctx.moveTo(0, -7);
+        this.ctx.lineTo(4, 5);
+        this.ctx.lineTo(-4, 5);
+        this.ctx.closePath();
+        this.ctx.fill();
+        this.ctx.restore();
+      }
+    }
+
+    if (status === 'burning') {
+      this.ctx.shadowBlur = 9;
+      this.ctx.shadowColor = 'rgba(255, 91, 38, 0.68)';
+      for (let i = 0; i < 5; i++) {
+        const phase = now / 110 + i * 0.8;
+        const flameX = x - width * 0.34 + (i / 4) * width * 0.68;
+        const baseY = y + height * (0.88 - (i % 2) * 0.2);
+        const flameHeight = 14 + Math.sin(phase) * 4;
+        const flame = this.ctx.createLinearGradient(flameX, baseY, flameX, baseY - flameHeight);
+        flame.addColorStop(0, 'rgba(255, 54, 24, 0.92)');
+        flame.addColorStop(0.55, 'rgba(255, 153, 43, 0.9)');
+        flame.addColorStop(1, 'rgba(255, 232, 122, 0.18)');
+        this.ctx.fillStyle = flame;
+        this.ctx.beginPath();
+        this.ctx.moveTo(flameX - 5, baseY);
+        this.ctx.quadraticCurveTo(flameX - 7, baseY - flameHeight * 0.5, flameX, baseY - flameHeight);
+        this.ctx.quadraticCurveTo(flameX + 7, baseY - flameHeight * 0.45, flameX + 5, baseY);
+        this.ctx.closePath();
         this.ctx.fill();
       }
     }

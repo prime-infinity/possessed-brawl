@@ -254,6 +254,7 @@ describe('SpellSystem Integration with GameEngine', () => {
       engine.update(1000);
       expect(engine.getState().playerCombo).toBe(1);
       engine.update(150);
+      engine.update(1000); // AI recovers from burning before casting Shield.
 
       // AI casts Shield
       engine.castAISpell(SpellType.SHIELD);
