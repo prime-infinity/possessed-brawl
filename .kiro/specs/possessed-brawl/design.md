@@ -1,5 +1,7 @@
 # Design Document: Spell Duel (Simplified Architecture)
 
+> **Implementation status note (December 2026):** This document preserves the design used for the first playable wizard duel. Later Kiro Crew work added authored idle and casting SVGs, haunted arena rotation, character selection and powers, file-based audio, impact-timed damage, status effects, and a unified responsive interface. The current completed work is tracked in `tasks.md`.
+
 ## Overview
 
 Spell Duel is a browser-based wizard duel controlled through webcam pose detection. The system captures player movements via MediaPipe Pose and translates simple hand gestures into spell casting using a custom directional gesture recognizer. The player stands waist-up, raises their left hand to ready a spell, draws a simple directional shape in the air with their right hand, and lowers the left hand to cast.

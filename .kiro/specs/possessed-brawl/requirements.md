@@ -1,5 +1,7 @@
 # Requirements Document
 
+> **Implementation status note (December 2026):** This document preserves the approved requirements used for the first playable wizard duel. Later Kiro Crew work added authored SVG wizard characters, five haunted arenas, character selection and powers, file-based music and sound effects, timed hit states, and a unified responsive interface. It also removed player-facing confidence scores and replaced the planned procedural audio. See `tasks.md` for the current feature record.
+
 ## Introduction
 
 Spell Duel is a browser-based wizard duel game where players control their wizard using body poses and hand gestures detected through webcam via MediaPipe Pose. The game is designed for the Kiroween 2026 hackathon and must run on mobile devices (Chrome and Safari) in landscape orientation (HTTP for local development, HTTPS required for mobile device testing), targeting 20-30 fps on mid-range phones.
