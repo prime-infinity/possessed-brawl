@@ -164,6 +164,33 @@ describe('Renderer - Stage 2 Features (Task 17)', () => {
       expect(mockContext.stroke).toHaveBeenCalled();
     });
 
+    it('should load separate idle and casting character art', () => {
+      const baseState = {
+        roundTimer: '1:30', playerScore: 0, aiScore: 0,
+        playerCombo: 0, aiCombo: 0, playerHealth: 100, aiHealth: 100,
+        playerMana: 100, aiMana: 100, playerShield: false, aiShield: false,
+        playerCharacter: 'scorchard-brim' as const,
+        aiCharacter: 'mana-lisa' as const
+      };
+
+      renderer.drawWizards({
+        ...baseState,
+        playerCasting: null,
+        aiCasting: null
+      });
+      renderer.drawWizards({
+        ...baseState,
+        playerCasting: SpellType.FIREBALL,
+        aiCasting: SpellType.SHIELD
+      });
+
+      const art = (renderer as any).characterArt as Map<string, HTMLImageElement>;
+      expect(art.get('scorchard-brim:idle')?.src).toContain('wizard-scorchard-brim.svg');
+      expect(art.get('scorchard-brim:cast')?.src).toContain('wizard-scorchard-brim-cast.svg');
+      expect(art.get('mana-lisa:idle')?.src).toContain('wizard-mana-lisa.svg');
+      expect(art.get('mana-lisa:cast')?.src).toContain('wizard-mana-lisa-cast.svg');
+    });
+
     it('should draw wizards with shields', () => {
       const gameState = {
         roundTimer: '1:30',

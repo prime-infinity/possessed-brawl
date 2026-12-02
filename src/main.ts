@@ -19,6 +19,12 @@ import { SpellSystem } from './components/SpellSystem';
 import { AIWizard } from './components/AIWizard';
 import { AudioManager } from './components/AudioManager';
 import { HauntedScene, pickRandomHauntedScene } from './config/hauntedScenes';
+import {
+  CHARACTER_ROSTER,
+  CharacterId,
+  getCharacterDefinition,
+  pickAICharacter
+} from './config/characters';
 import { Landmarks, BaselineData, MoveType, DetectedMove, RecognizedSpell, OffHandState, WandHand, Stroke, SpellType } from './types';
 
 /**
@@ -98,6 +104,10 @@ export class Application {
   // Stage 2 game state
   private inGameplayMode: boolean = false;
   private currentScene: HauntedScene = pickRandomHauntedScene();
+  private playerCharacter: CharacterId | null = null;
+  private aiCharacter: CharacterId | null = null;
+  private characterSelectionOverlay: HTMLDivElement | null = null;
+  private roundEndShown: boolean = false;
   
   // Timing
   private lastFrameTime: number = 0;
@@ -282,10 +292,12 @@ export class Application {
           this.handleError(error);
         });
       } else {
-        // Returning user - start game directly
-        this.start().catch(error => {
-          console.error('Failed to start application:', error);
-          this.handleError(error);
+        // Returning users pick a wizard before the camera starts.
+        this.showCharacterSelection(() => {
+          this.start().catch(error => {
+            console.error('Failed to start application:', error);
+            this.handleError(error);
+          });
         });
       }
     });
@@ -340,6 +352,69 @@ export class Application {
         }
       });
     }
+  }
+
+  private showCharacterSelection(onSelected: () => void): void {
+    if (this.characterSelectionOverlay) return;
+
+    const overlay = document.createElement('div');
+    overlay.id = 'character-selection-overlay';
+    overlay.className = 'game-overlay';
+    overlay.innerHTML = `
+      <section class="game-panel character-panel" aria-labelledby="character-select-title">
+        <div class="game-kicker">Arcane roster</div>
+        <h2 id="character-select-title" class="game-title game-title--small">Choose Your Wizard</h2>
+        <div class="character-grid">
+          ${CHARACTER_ROSTER.map(character => `
+            <button
+              type="button"
+              class="character-card"
+              data-character-id="${character.id}"
+              style="--character-accent: ${character.accent}"
+              aria-label="Choose ${character.name}. ${character.power.description}"
+            >
+              <img class="character-art" src="${character.idleAsset}" alt="${character.name}">
+              <span class="character-name">${character.name}</span>
+              <span class="character-power">${character.power.label}</span>
+              <span class="character-description">${character.power.description}</span>
+            </button>
+          `).join('')}
+        </div>
+        <p class="character-reveal" role="status" aria-live="polite">Pick one wizard.</p>
+      </section>
+    `;
+
+    document.body.appendChild(overlay);
+    this.characterSelectionOverlay = overlay;
+
+    const cards = Array.from(overlay.querySelectorAll<HTMLButtonElement>('.character-card'));
+    cards.forEach(card => {
+      card.addEventListener('click', () => {
+        const playerId = card.dataset.characterId as CharacterId;
+        const player = getCharacterDefinition(playerId);
+        if (!player) return;
+
+        const ai = pickAICharacter(playerId);
+        this.playerCharacter = player.id;
+        this.aiCharacter = ai.id;
+
+        cards.forEach(item => {
+          item.disabled = true;
+          const itemId = item.dataset.characterId;
+          item.classList.toggle('is-player', itemId === player.id);
+          item.classList.toggle('is-ai', itemId === ai.id);
+        });
+
+        const reveal = overlay.querySelector('.character-reveal');
+        if (reveal) reveal.textContent = `AI chose ${ai.name}. Fight starts soon.`;
+
+        window.setTimeout(() => {
+          overlay.remove();
+          this.characterSelectionOverlay = null;
+          onSelected();
+        }, 2200);
+      }, { once: true });
+    });
   }
 
   /**
@@ -459,6 +534,8 @@ export class Application {
    * **Validates: Requirements 18.1-18.4**
    */
   private initializeGameplayComponents(): void {
+    this.roundEndShown = false;
+
     // Initialize SpellSystem
     this.spellSystem = new SpellSystem();
     console.log('✓ SpellSystem initialized');
@@ -469,7 +546,9 @@ export class Application {
       roundDuration: 90, // 90 seconds (config uses seconds, not milliseconds)
       manaRegenRate: 5, // 5 mana per second
       startingHealth: 100,
-      startingMana: 100
+      startingMana: 100,
+      playerCharacter: this.playerCharacter,
+      aiCharacter: this.aiCharacter
     });
     console.log('✓ GameEngine initialized');
     
@@ -1181,22 +1260,23 @@ export class Application {
    * Exit practice mode and start game
    */
   private exitPracticeMode(): void {
-    this.isPracticeMode = false;
-    this.audioManager.setMusicMode('combat');
     this.cleanupPracticeUI();
-    
+
     if (this.practiceOverlay) {
       this.practiceOverlay.remove();
       this.practiceOverlay = null;
     }
-    
-    // Enter a real match using the same setup as Start Game.
-    this.initializeGameplayComponents();
-    this.inGameplayMode = true;
-    this.state = AppState.ACTIVE;
-    this.lastRecognizedSpell = null;
-    this.spellDisplayTimer = 0;
-    console.log('Exiting practice mode - gameplay started');
+
+    this.showCharacterSelection(() => {
+      this.isPracticeMode = false;
+      this.audioManager.setMusicMode('combat');
+      this.initializeGameplayComponents();
+      this.inGameplayMode = true;
+      this.state = AppState.ACTIVE;
+      this.lastRecognizedSpell = null;
+      this.spellDisplayTimer = 0;
+      console.log('Exiting practice mode - gameplay started');
+    });
   }
   
   /**
@@ -1409,7 +1489,8 @@ export class Application {
     
     // Check for round end
     const roundResult = this.gameEngine.checkRoundEnd();
-    if (roundResult) {
+    if (roundResult && !this.roundEndShown) {
+      this.roundEndShown = true;
       this.handleRoundEnd(roundResult.winner);
     }
   }
@@ -1444,7 +1525,8 @@ export class Application {
     const roundEndOverlay = document.createElement('div');
     roundEndOverlay.className = 'game-overlay';
     
-    const winnerText = winner === 'player' ? 'You Win' : winner === 'ai' ? 'The Warden Wins' : 'Draw';
+    const aiName = getCharacterDefinition(this.aiCharacter)?.name ?? 'The Warden';
+    const winnerText = winner === 'player' ? 'You Win' : winner === 'ai' ? `${aiName} Wins` : 'Draw';
     const eyebrow = winner === 'player' ? 'Victory' : winner === 'ai' ? 'Round lost' : 'Round complete';
     const emoji = winner === 'player' ? '✦' : winner === 'ai' ? '☾' : '◆';
     
@@ -1470,11 +1552,12 @@ export class Application {
     if (playAgainBtn) {
       playAgainBtn.addEventListener('click', () => {
         roundEndOverlay.remove();
-        // Restart the round with a different haunted scene.
-        if (this.gameEngine) {
-          this.randomizeScene();
-          this.gameEngine.startRound();
-        }
+        this.randomizeScene();
+        this.showCharacterSelection(() => {
+          this.initializeGameplayComponents();
+          this.lastPlayerAudioStatus = null;
+          this.lastAIAudioStatus = null;
+        });
       });
     }
   }
@@ -2273,6 +2356,12 @@ export class Application {
         aiCasting: gameState.aiWizard.currentCast,
         playerShield: gameState.playerWizard.activeShield,
         aiShield: gameState.aiWizard.activeShield,
+        playerShieldCharges: gameState.playerWizard.shieldCharges,
+        aiShieldCharges: gameState.aiWizard.shieldCharges,
+        playerCharacter: gameState.playerWizard.characterId,
+        aiCharacter: gameState.aiWizard.characterId,
+        playerName: getCharacterDefinition(gameState.playerWizard.characterId)?.name,
+        aiName: getCharacterDefinition(gameState.aiWizard.characterId)?.name,
         playerStatus: gameState.playerWizard.statusEffect,
         aiStatus: gameState.aiWizard.statusEffect,
         playerStatusTime: gameState.playerWizard.statusTimeRemaining,
@@ -2296,6 +2385,12 @@ export class Application {
       aiCasting: gameState.aiWizard.currentCast,
       playerShield: gameState.playerWizard.activeShield,
       aiShield: gameState.aiWizard.activeShield,
+      playerShieldCharges: gameState.playerWizard.shieldCharges,
+      aiShieldCharges: gameState.aiWizard.shieldCharges,
+      playerCharacter: gameState.playerWizard.characterId,
+      aiCharacter: gameState.aiWizard.characterId,
+      playerName: getCharacterDefinition(gameState.playerWizard.characterId)?.name,
+      aiName: getCharacterDefinition(gameState.aiWizard.characterId)?.name,
       playerStatus: gameState.playerWizard.statusEffect,
       aiStatus: gameState.aiWizard.statusEffect,
       playerStatusTime: gameState.playerWizard.statusTimeRemaining,
@@ -2318,6 +2413,12 @@ export class Application {
       aiCasting: gameState.aiWizard.currentCast,
       playerShield: gameState.playerWizard.activeShield,
       aiShield: gameState.aiWizard.activeShield,
+      playerShieldCharges: gameState.playerWizard.shieldCharges,
+      aiShieldCharges: gameState.aiWizard.shieldCharges,
+      playerCharacter: gameState.playerWizard.characterId,
+      aiCharacter: gameState.aiWizard.characterId,
+      playerName: getCharacterDefinition(gameState.playerWizard.characterId)?.name,
+      aiName: getCharacterDefinition(gameState.aiWizard.characterId)?.name,
       playerStatus: gameState.playerWizard.statusEffect,
       aiStatus: gameState.aiWizard.statusEffect,
       playerStatusTime: gameState.playerWizard.statusTimeRemaining,
@@ -2340,7 +2441,8 @@ export class Application {
         source.y,
         aiCenter.x,
         aiCenter.y,
-        gameState.playerWizard.castAnimation
+        gameState.playerWizard.castAnimation,
+        getCharacterDefinition(gameState.playerWizard.characterId)?.power.effectScale ?? 1
       );
     }
     
@@ -2352,7 +2454,8 @@ export class Application {
         source.y,
         playerCenter.x,
         playerCenter.y,
-        gameState.aiWizard.castAnimation
+        gameState.aiWizard.castAnimation,
+        getCharacterDefinition(gameState.aiWizard.characterId)?.power.effectScale ?? 1
       );
     }
   }

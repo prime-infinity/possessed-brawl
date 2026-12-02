@@ -1,0 +1,22 @@
+<!-- BRIEF: Original frost poet wizard; icy blue robe, crystal hat, quill wand, ruff collar and snowflake gems; 360x520 SVG. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 520">
+  <defs>
+    <linearGradient id="chill-robe" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d9f8ff"/><stop offset=".42" stop-color="#5eb9d3"/><stop offset="1" stop-color="#183f68"/></linearGradient>
+    <linearGradient id="chill-ice"><stop stop-color="#ffffff"/><stop offset=".45" stop-color="#a5ebff"/><stop offset="1" stop-color="#4aa0cf"/></linearGradient>
+    <filter id="chill-shadow"><feDropShadow dx="0" dy="12" stdDeviation="10" flood-opacity=".8"/></filter>
+    <filter id="chill-glow"><feGaussianBlur stdDeviation="8"/></filter>
+  </defs>
+  <ellipse id="shadow" cx="180" cy="491" rx="116" ry="19" fill="#000" opacity=".58"/>
+  <g id="body" filter="url(#chill-shadow)">
+    <path id="cloak" d="M105 462q24-158 33-226h88q19 117 29 226-72 42-150 0z" fill="url(#chill-robe)" stroke="#0b2740" stroke-width="8"/>
+    <path id="ice-panels" d="M145 278l35 34 36-34 16 160-52 22-53-22z" fill="#d9f8ff" opacity=".34"/>
+    <path id="hem" d="M112 425l18-17 18 17 18-17 18 17 18-17 18 17 18-17 12 17" fill="none" stroke="#dff9ff" stroke-width="8"/>
+    <g id="arms" fill="none" stroke="#4d9bbb" stroke-width="34" stroke-linecap="round"><path d="M138 266q-48 28-60 84"/><path d="M222 264q50 19 68 69"/></g>
+    <g id="hands" fill="#c28d70" stroke="#654337" stroke-width="5"><circle cx="78" cy="350" r="18"/><circle cx="291" cy="333" r="18"/></g>
+    <g id="quill-wand"><path d="M297 327l28-121" stroke="#6d4f31" stroke-width="8" stroke-linecap="round"/><path d="M325 215q20-50 5-77-33 25-35 67 16 3 30 10z" fill="url(#chill-ice)" stroke="#397ba2" stroke-width="5"/><path d="M304 196l24-45" stroke="#397ba2" stroke-width="3"/></g>
+    <g id="head"><path d="M143 177q-1 72 37 88 39-13 40-88z" fill="#c38e70" stroke="#634238" stroke-width="7"/><path d="M151 213q7 66 30 77 25-18 27-77-28 25-57 0z" fill="#f3f7f5" stroke="#91aab1" stroke-width="5"/><path d="M157 190q12-9 22 0m10 0q11-9 19 0" fill="none" stroke="#432d29" stroke-width="5"/><circle cx="169" cy="194" r="4" fill="#bcefff"/><circle cx="199" cy="194" r="4" fill="#bcefff"/></g>
+    <g id="ruff"><path d="M125 240l18-18 18 18 19-18 19 18 18-18 19 18-16 37h-80z" fill="#effcff" stroke="#5793ad" stroke-width="6"/></g>
+    <g id="hat"><path d="M84 176q94-49 192 0-78 35-192 0z" fill="#3e87aa" stroke="#0b263d" stroke-width="8"/><path d="M127 165Q145 52 215 27l14 68 36 31-59 38z" fill="url(#chill-robe)" stroke="#0b263d" stroke-width="9"/><path d="M210 31l6 42 26-11-19 26 27 14-35 3" fill="url(#chill-ice)"/><path d="M123 158q58 29 116 0" fill="none" stroke="#e2c68b" stroke-width="10"/><path d="M180 151l7 13 15 2-11 10 3 15-14-7-14 7 3-15-11-10 15-2z" fill="url(#chill-ice)"/></g>
+  </g>
+  <g id="snowflakes" fill="#d9f8ff"><path d="M53 280h28m-14-14v28m-10-24l20 20m0-20l-20 20" stroke="#d9f8ff" stroke-width="4"/><path d="M286 395h31m-15-15v30m-11-25l22 21m0-21l-22 21" stroke="#d9f8ff" stroke-width="4"/><circle cx="56" cy="280" r="34" fill="#7bd6f3" opacity=".12" filter="url(#chill-glow)"/></g>
+</svg>

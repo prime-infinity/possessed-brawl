@@ -506,3 +506,90 @@ describe('GameEngine', () => {
     });
   });
 });
+
+
+describe('Character powers', () => {
+  it('triples Scorchard Brim Fireball damage', () => {
+    const engine = new GameEngine();
+    engine.initialize({ playerCharacter: 'scorchard-brim' });
+    engine.startRound();
+
+    const result = engine.castPlayerSpell({
+      type: SpellType.FIREBALL,
+      confidence: 1,
+      matchScore: 0,
+      timestamp: Date.now()
+    });
+
+    expect(result.resolution?.damage).toBe(33);
+    engine.update(1000);
+    expect(engine.getAIWizard().health).toBe(67);
+  });
+
+  it('quadruples Nikola Zapla Lightning damage', () => {
+    const engine = new GameEngine();
+    engine.initialize({ playerCharacter: 'nikola-zapla' });
+    engine.startRound();
+
+    const result = engine.castPlayerSpell({
+      type: SpellType.LIGHTNING,
+      confidence: 1,
+      matchScore: 0,
+      timestamp: Date.now()
+    });
+
+    expect(result.resolution?.damage).toBe(56);
+    expect(engine.getAIWizard().health).toBe(44);
+  });
+
+  it('lets Sir Shields-a-Lot block three attacks', () => {
+    const engine = new GameEngine();
+    engine.initialize({ playerCharacter: 'sir-shields-a-lot' });
+    engine.startRound();
+    engine.castPlayerSpell({
+      type: SpellType.SHIELD,
+      confidence: 1,
+      matchScore: 0,
+      timestamp: Date.now()
+    });
+
+    for (let hit = 0; hit < 3; hit++) {
+      engine.castAISpell(SpellType.FIREBALL);
+      engine.update(1000);
+      expect(engine.getPlayerWizard().health).toBe(100);
+      expect(engine.getPlayerWizard().shieldCharges).toBe(2 - hit);
+      engine.update(150);
+    }
+
+    expect(engine.getPlayerWizard().activeShield).toBe(false);
+  });
+
+  it('triples Chilliam Shakespear freeze time', () => {
+    const engine = new GameEngine();
+    engine.initialize({ playerCharacter: 'chilliam-shakespear' });
+    engine.startRound();
+    engine.castPlayerSpell({
+      type: SpellType.FROST,
+      confidence: 1,
+      matchScore: 0,
+      timestamp: Date.now()
+    });
+
+    engine.update(1000);
+    expect(engine.getAIWizard().statusEffect).toBe('frozen');
+    expect(engine.getAIWizard().statusTimeRemaining).toBe(3000);
+  });
+
+  it('doubles Mana Lisa mana regeneration', () => {
+    const engine = new GameEngine();
+    engine.initialize({
+      playerCharacter: 'mana-lisa',
+      startingMana: 50,
+      manaRegenRate: 5
+    });
+    engine.startRound();
+
+    engine.update(1000);
+    expect(engine.getPlayerWizard().mana).toBe(60);
+  });
+});

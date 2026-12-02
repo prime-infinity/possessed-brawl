@@ -8,6 +8,7 @@
  */
 
 import { SpellType, RecognizedSpell } from '../types';
+import { CharacterId, getCharacterDefinition } from '../config/characters';
 import { SpellSystem, SpellResolution } from './SpellSystem';
 
 /**
@@ -33,7 +34,9 @@ export interface WizardState {
   health: number;          // 0-100
   mana: number;            // 0-100
   position: { x: number; y: number };
+  characterId?: CharacterId | null;
   activeShield: boolean;
+  shieldCharges?: number;
   frostSlowed: boolean;    // Kept for compatibility with existing rules
   statusEffect: WizardStatusEffect | null;
   statusTimeRemaining: number; // Milliseconds
@@ -86,6 +89,8 @@ export interface GameConfig {
   roundDuration: number;    // Seconds
   playerPosition: { x: number; y: number };
   aiPosition: { x: number; y: number };
+  playerCharacter: CharacterId | null;
+  aiCharacter: CharacterId | null;
   // Scoring configuration
   hitPoints: number;        // Points awarded per successful spell hit
   comboMultiplier: number;  // Multiplier increase per combo hit (e.g., 0.2 = +20%)
@@ -102,6 +107,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   roundDuration: 90,  // 90 seconds
   playerPosition: { x: 200, y: 300 },
   aiPosition: { x: 600, y: 300 },
+  playerCharacter: null,
+  aiCharacter: null,
   hitPoints: 10,       // 10 points per hit
   comboMultiplier: 0.2, // +20% per combo hit
   roundWinBonus: 100   // 100 points for winning a round
@@ -144,8 +151,8 @@ export class GameEngine {
    */
   private createInitialState(): GameState {
     return {
-      playerWizard: this.createWizard(this.config.playerPosition),
-      aiWizard: this.createWizard(this.config.aiPosition),
+      playerWizard: this.createWizard(this.config.playerPosition, this.config.playerCharacter),
+      aiWizard: this.createWizard(this.config.aiPosition, this.config.aiCharacter),
       roundTimer: this.config.roundDuration,
       playerScore: 0,
       aiScore: 0,
@@ -159,12 +166,17 @@ export class GameEngine {
    * Create a wizard with starting values
    * **Validates: Requirements 13.1-13.2, 14.1-14.2**
    */
-  private createWizard(position: { x: number; y: number }): WizardState {
+  private createWizard(
+    position: { x: number; y: number },
+    characterId: CharacterId | null
+  ): WizardState {
     return {
       health: this.config.startingHealth,
       mana: this.config.startingMana,
       position,
+      characterId,
       activeShield: false,
+      shieldCharges: 0,
       frostSlowed: false,
       statusEffect: null,
       statusTimeRemaining: 0,
@@ -249,7 +261,8 @@ export class GameEngine {
    */
   private updateMana(wizard: WizardState, deltaTime: number): void {
     if (wizard.currentCast === null) {
-      wizard.mana += this.config.manaRegenRate * (deltaTime / 1000);
+      const manaMultiplier = getCharacterDefinition(wizard.characterId)?.power.manaRegenMultiplier ?? 1;
+      wizard.mana += this.config.manaRegenRate * manaMultiplier * (deltaTime / 1000);
       wizard.mana = Math.min(wizard.mana, 100);
     }
   }
@@ -326,7 +339,8 @@ export class GameEngine {
     attacker.currentCast = spellType;
     attacker.castAnimation = 0;
 
-    const resolution = this.spellSystem.resolveSpell(spellType, attacker, defender);
+    let resolution = this.spellSystem.resolveSpell(spellType, attacker, defender);
+    resolution = this.applyCharacterPower(attacker, defender, spellType, resolution);
     const travelsToTarget = spellType === SpellType.FIREBALL || spellType === SpellType.FROST;
 
     if (travelsToTarget) {
@@ -354,6 +368,51 @@ export class GameEngine {
     };
   }
 
+  private applyCharacterPower(
+    attacker: WizardState,
+    defender: WizardState,
+    spellType: SpellType,
+    resolution: SpellResolution
+  ): SpellResolution {
+    const defenderPower = getCharacterDefinition(defender.characterId)?.power;
+
+    // Sir Shields-a-Lot blocks any three incoming attacks.
+    if (
+      defender.activeShield &&
+      (defender.shieldCharges ?? 0) > 0 &&
+      defenderPower?.shieldCharges &&
+      spellType !== SpellType.SHIELD
+    ) {
+      return {
+        ...resolution,
+        blocked: true,
+        damage: 0,
+        shieldBroken: false,
+        frostApplied: false,
+        counterEffect: 'Triple Shield blocks the attack'
+      };
+    }
+
+    const attackerPower = getCharacterDefinition(attacker.characterId)?.power;
+    if (
+      attackerPower?.spell === spellType &&
+      attackerPower.damageMultiplier &&
+      resolution.damage > 0
+    ) {
+      return {
+        ...resolution,
+        damage: resolution.damage * attackerPower.damageMultiplier
+      };
+    }
+
+    return resolution;
+  }
+
+  private consumeShieldCharge(wizard: WizardState): void {
+    wizard.shieldCharges = Math.max(0, (wizard.shieldCharges ?? 1) - 1);
+    wizard.activeShield = wizard.shieldCharges > 0;
+  }
+
   private applyResolution(
     caster: 'player' | 'ai',
     spellType: SpellType,
@@ -362,8 +421,12 @@ export class GameEngine {
     const attacker = caster === 'player' ? this.state.playerWizard : this.state.aiWizard;
     const defender = caster === 'player' ? this.state.aiWizard : this.state.playerWizard;
 
-    if (resolution.shieldActivated) attacker.activeShield = true;
-    if (resolution.blocked || resolution.shieldBroken) defender.activeShield = false;
+    if (resolution.shieldActivated) {
+      const shieldCharges = getCharacterDefinition(attacker.characterId)?.power.shieldCharges ?? 1;
+      attacker.activeShield = true;
+      attacker.shieldCharges = shieldCharges;
+    }
+    if (resolution.blocked || resolution.shieldBroken) this.consumeShieldCharge(defender);
     if (resolution.frostApplied) defender.frostSlowed = true;
 
     if (resolution.damage > 0) {
@@ -376,7 +439,15 @@ export class GameEngine {
       };
       const status = statusBySpell[spellType];
       if (status && defender.health > 0) {
-        this.applyStatusEffect(caster === 'player' ? 'ai' : 'player', status);
+        const power = getCharacterDefinition(attacker.characterId)?.power;
+        const durationMultiplier = power?.spell === spellType
+          ? power.statusDurationMultiplier ?? 1
+          : 1;
+        this.applyStatusEffect(
+          caster === 'player' ? 'ai' : 'player',
+          status,
+          STATUS_EFFECT_DURATION * durationMultiplier
+        );
       }
 
       if (defender.health <= 0) this.endRound();
@@ -392,11 +463,12 @@ export class GameEngine {
 
   private applyStatusEffect(
     target: 'player' | 'ai',
-    effect: WizardStatusEffect
+    effect: WizardStatusEffect,
+    duration: number = STATUS_EFFECT_DURATION
   ): void {
     const wizard = target === 'player' ? this.state.playerWizard : this.state.aiWizard;
     wizard.statusEffect = effect;
-    wizard.statusTimeRemaining = STATUS_EFFECT_DURATION;
+    wizard.statusTimeRemaining = duration;
     wizard.currentCast = null;
     wizard.castAnimation = 0;
 
@@ -505,11 +577,15 @@ export class GameEngine {
     this.state.playerWizard.statusEffect = null;
     this.state.playerWizard.statusTimeRemaining = 0;
     this.state.playerWizard.frostSlowed = false;
+    this.state.playerWizard.activeShield = false;
+    this.state.playerWizard.shieldCharges = 0;
     this.state.aiWizard.currentCast = null;
     this.state.aiWizard.castAnimation = 0;
     this.state.aiWizard.statusEffect = null;
     this.state.aiWizard.statusTimeRemaining = 0;
     this.state.aiWizard.frostSlowed = false;
+    this.state.aiWizard.activeShield = false;
+    this.state.aiWizard.shieldCharges = 0;
     this.state.matchState = MatchState.FIGHTING;
     this.state.roundTimer = this.config.roundDuration;
   }

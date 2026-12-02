@@ -14,6 +14,7 @@
  */
 
 import { Landmarks, DetectedMove, BaselineData, RecognizedSpell, OffHandState, TrailPoint, WandHand, SpellType } from '../types';
+import { CharacterId, getCharacterDefinition } from '../config/characters';
 import { PoseLandmark } from '../types/pose';
 import type { WizardStatusEffect } from './GameEngine';
 
@@ -96,6 +97,12 @@ export interface RenderState {
     aiCasting: SpellType | null;      // Current spell being cast
     playerShield: boolean;     // Whether player has active shield
     aiShield: boolean;         // Whether AI has active shield
+    playerShieldCharges?: number;
+    aiShieldCharges?: number;
+    playerCharacter?: CharacterId | null;
+    aiCharacter?: CharacterId | null;
+    playerName?: string;
+    aiName?: string;
     playerStatus?: WizardStatusEffect | null;
     aiStatus?: WizardStatusEffect | null;
     playerStatusTime?: number;
@@ -156,6 +163,7 @@ export class Renderer {
     aiIdle: this.createArtImage('/assets/wizard-ai-idle.svg'),
     aiCast: this.createArtImage('/assets/wizard-ai-cast.svg')
   };
+  private readonly characterArt = new Map<string, HTMLImageElement>();
   private currentBackgroundSrc = '/assets/haunted-grand-hall.svg';
   
   /**
@@ -165,6 +173,22 @@ export class Renderer {
     const image = new Image();
     image.decoding = 'async';
     image.src = src;
+    return image;
+  }
+
+  private getCharacterArt(
+    characterId: CharacterId,
+    casting: boolean
+  ): HTMLImageElement | null {
+    const cacheKey = `${characterId}:${casting ? 'cast' : 'idle'}`;
+    const existing = this.characterArt.get(cacheKey);
+    if (existing) return existing;
+
+    const character = getCharacterDefinition(characterId);
+    if (!character) return null;
+
+    const image = this.createArtImage(casting ? character.castAsset : character.idleAsset);
+    this.characterArt.set(cacheKey, image);
     return image;
   }
 
@@ -1328,8 +1352,13 @@ export class Renderer {
     // Draw round timer at top center
     this.drawRoundTimer(gameState.roundTimer);
 
-    // Draw scores at top left and right
-    this.drawScores(gameState.playerScore, gameState.aiScore);
+    // Draw scores and character names at top left and right
+    this.drawScores(
+      gameState.playerScore,
+      gameState.aiScore,
+      gameState.playerName,
+      gameState.aiName
+    );
 
     // Draw combos below scores
     this.drawCombos(gameState.playerCombo, gameState.aiCombo);
@@ -1337,6 +1366,10 @@ export class Renderer {
     // Draw health and mana bars
     this.drawHealthBars(gameState.playerHealth, gameState.aiHealth);
     this.drawManaBars(gameState.playerMana, gameState.aiMana);
+    this.drawShieldCharges(
+      gameState.playerShieldCharges ?? 0,
+      gameState.aiShieldCharges ?? 0
+    );
 
     this.ctx.restore();
   }
@@ -1381,13 +1414,18 @@ export class Renderer {
    * Draw player and AI scores
    * **Validates: Requirement 19.4**
    */
-  private drawScores(playerScore: number, aiScore: number): void {
+  private drawScores(
+    playerScore: number,
+    aiScore: number,
+    playerName: string = 'THE WAYFARER',
+    aiName: string = 'THE WARDEN'
+  ): void {
     this.ctx.textBaseline = 'top';
 
     this.ctx.fillStyle = '#91e8ff';
     this.ctx.font = '700 8px sans-serif';
     this.ctx.textAlign = 'left';
-    this.ctx.fillText('THE WAYFARER', 16, 9);
+    this.ctx.fillText(playerName.toUpperCase(), 16, 9);
     this.ctx.fillStyle = '#f4ead2';
     this.ctx.font = '700 14px Georgia, serif';
     this.ctx.fillText(playerScore.toString().padStart(4, '0'), 16, 21);
@@ -1395,7 +1433,7 @@ export class Renderer {
     this.ctx.fillStyle = '#ff86c8';
     this.ctx.font = '700 8px sans-serif';
     this.ctx.textAlign = 'right';
-    this.ctx.fillText('THE WARDEN', this.width - 16, 9);
+    this.ctx.fillText(aiName.toUpperCase(), this.width - 16, 9);
     this.ctx.fillStyle = '#f4ead2';
     this.ctx.font = '700 14px Georgia, serif';
     this.ctx.fillText(aiScore.toString().padStart(4, '0'), this.width - 16, 21);
@@ -1494,6 +1532,24 @@ export class Renderer {
     );
   }
 
+  private drawShieldCharges(playerCharges: number, aiCharges: number): void {
+    const drawCharges = (charges: number, startX: number, direction: 1 | -1) => {
+      for (let index = 0; index < charges; index++) {
+        const x = startX + direction * index * 10;
+        this.ctx.fillStyle = '#91e8ff';
+        this.ctx.strokeStyle = 'rgba(244, 234, 210, 0.8)';
+        this.ctx.lineWidth = 1;
+        this.ctx.beginPath();
+        this.ctx.arc(x, 66, 3, 0, Math.PI * 2);
+        this.ctx.fill();
+        this.ctx.stroke();
+      }
+    };
+
+    drawCharges(playerCharges, 20, 1);
+    drawCharges(aiCharges, this.width - 20, -1);
+  }
+
   /**
    * Draw a resource bar with label
    */
@@ -1572,7 +1628,8 @@ export class Renderer {
       'player',
       gameState.playerCasting,
       gameState.playerShield,
-      gameState.playerStatus ?? null
+      gameState.playerStatus ?? null,
+      gameState.playerCharacter ?? null
     );
 
     // AI wizard on right side
@@ -1584,7 +1641,8 @@ export class Renderer {
       'ai',
       gameState.aiCasting,
       gameState.aiShield,
-      gameState.aiStatus ?? null
+      gameState.aiStatus ?? null,
+      gameState.aiCharacter ?? null
     );
 
     // Draw a small chat popover in the AI's top-right HUD area.
@@ -1613,7 +1671,8 @@ export class Renderer {
     wizard: 'player' | 'ai',
     casting: SpellType | null,
     hasShield: boolean,
-    status: WizardStatusEffect | null
+    status: WizardStatusEffect | null,
+    characterId: CharacterId | null
   ): void {
     this.ctx.save();
 
@@ -1627,10 +1686,13 @@ export class Renderer {
       : Math.sin(Date.now() / 430 + (wizard === 'ai' ? Math.PI : 0)) * 3;
     const effectiveCasting = status ? null : casting;
     const spriteHeight = Math.min(this.height * 0.58, 470);
-    const image = wizard === 'player'
+    const characterImage = characterId
+      ? this.getCharacterArt(characterId, effectiveCasting !== null)
+      : null;
+    const image = characterImage ?? (wizard === 'player'
       ? (effectiveCasting ? this.art.playerCast : this.art.playerIdle)
-      : (effectiveCasting ? this.art.aiCast : this.art.aiIdle);
-    const fallbackRatio = effectiveCasting ? 430 / 520 : 360 / 520;
+      : (effectiveCasting ? this.art.aiCast : this.art.aiIdle));
+    const fallbackRatio = characterImage ? 360 / 520 : (effectiveCasting ? 430 / 520 : 360 / 520);
     const aspect = image.naturalWidth > 0 ? image.naturalWidth / image.naturalHeight : fallbackRatio;
     const spriteWidth = spriteHeight * aspect;
     const drawX = x - spriteWidth / 2;
@@ -1649,7 +1711,15 @@ export class Renderer {
       if (status === 'frozen') {
         this.ctx.filter = 'grayscale(0.25) hue-rotate(145deg) saturate(1.8) brightness(1.12)';
       }
-      this.ctx.drawImage(image, drawX, drawY, spriteWidth, spriteHeight);
+      if (characterImage && wizard === 'ai') {
+        this.ctx.save();
+        this.ctx.translate(x * 2, 0);
+        this.ctx.scale(-1, 1);
+        this.ctx.drawImage(image, drawX, drawY, spriteWidth, spriteHeight);
+        this.ctx.restore();
+      } else {
+        this.ctx.drawImage(image, drawX, drawY, spriteWidth, spriteHeight);
+      }
       this.ctx.filter = 'none';
     } else {
       this.drawPaintedWizardFallback(x, y + bob, wizard, effectiveCasting, spriteHeight);
@@ -1991,22 +2061,23 @@ export class Renderer {
     sourceY: number,
     targetX: number,
     targetY: number,
-    progress: number
+    progress: number,
+    effectScale: number = 1
   ): void {
     this.ctx.save();
 
     switch (spellType) {
       case SpellType.SHIELD:
-        this.drawShieldEffect(sourceX, sourceY, progress);
+        this.drawShieldEffect(sourceX, sourceY, progress, effectScale);
         break;
       case SpellType.LIGHTNING:
-        this.drawLightningEffect(sourceX, sourceY, targetX, targetY, progress);
+        this.drawLightningEffect(sourceX, sourceY, targetX, targetY, progress, effectScale);
         break;
       case SpellType.FIREBALL:
-        this.drawFireballEffect(sourceX, sourceY, targetX, targetY, progress);
+        this.drawFireballEffect(sourceX, sourceY, targetX, targetY, progress, effectScale);
         break;
       case SpellType.FROST:
-        this.drawFrostEffect(sourceX, sourceY, targetX, targetY, progress);
+        this.drawFrostEffect(sourceX, sourceY, targetX, targetY, progress, effectScale);
         break;
     }
 
@@ -2017,9 +2088,14 @@ export class Renderer {
    * Draw shield spell effect with particles
    * **Validates: Requirement 16.1**
    */
-  private drawShieldEffect(x: number, y: number, progress: number): void {
+  private drawShieldEffect(
+    x: number,
+    y: number,
+    progress: number,
+    effectScale: number
+  ): void {
     // Growing shield with particles
-    const radius = 60 * progress;
+    const radius = 60 * progress * effectScale;
     const alpha = Math.max(0, 1 - progress * 0.5);
 
     // Outer glow
@@ -2063,7 +2139,8 @@ export class Renderer {
     y1: number,
     x2: number,
     y2: number,
-    progress: number
+    progress: number,
+    effectScale: number
   ): void {
     if (progress > 1) progress = 1;
 
@@ -2078,8 +2155,8 @@ export class Renderer {
     const alpha = progress < 0.5 ? 1 : (1 - (progress - 0.5) * 2);
     
     this.ctx.strokeStyle = `rgba(255, 255, 100, ${alpha})`;
-    this.ctx.lineWidth = 6;
-    this.ctx.shadowBlur = 20;
+    this.ctx.lineWidth = 6 * effectScale;
+    this.ctx.shadowBlur = 20 * effectScale;
     this.ctx.shadowColor = `rgba(255, 255, 100, ${alpha})`;
     this.ctx.lineCap = 'round';
 
@@ -2101,7 +2178,7 @@ export class Renderer {
     this.ctx.stroke();
 
     // Secondary thinner bolt
-    this.ctx.lineWidth = 2;
+    this.ctx.lineWidth = 2 * effectScale;
     this.ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
     this.ctx.stroke();
 
@@ -2117,7 +2194,8 @@ export class Renderer {
     y1: number,
     x2: number,
     y2: number,
-    progress: number
+    progress: number,
+    effectScale: number
   ): void {
     if (progress > 1) progress = 1;
 
@@ -2137,7 +2215,7 @@ export class Renderer {
 
       const gradient = this.ctx.createRadialGradient(
         trailX, trailY, 0,
-        trailX, trailY, 30 - i * 5
+        trailX, trailY, (30 - i * 5) * effectScale
       );
       gradient.addColorStop(0, `rgba(255, 140, 0, ${trailAlpha})`);
       gradient.addColorStop(0.5, `rgba(255, 69, 0, ${trailAlpha * 0.5})`);
@@ -2145,14 +2223,14 @@ export class Renderer {
 
       this.ctx.fillStyle = gradient;
       this.ctx.beginPath();
-      this.ctx.arc(trailX, trailY, 30 - i * 5, 0, 2 * Math.PI);
+      this.ctx.arc(trailX, trailY, (30 - i * 5) * effectScale, 0, 2 * Math.PI);
       this.ctx.fill();
     }
 
     // Main fireball
     const gradient = this.ctx.createRadialGradient(
       currentX, currentY, 0,
-      currentX, currentY, 40
+      currentX, currentY, 40 * effectScale
     );
     gradient.addColorStop(0, 'rgba(255, 255, 200, 0.9)');
     gradient.addColorStop(0.3, 'rgba(255, 140, 0, 0.9)');
@@ -2160,16 +2238,16 @@ export class Renderer {
     gradient.addColorStop(1, 'rgba(255, 0, 0, 0.2)');
 
     this.ctx.fillStyle = gradient;
-    this.ctx.shadowBlur = 30;
+    this.ctx.shadowBlur = 30 * effectScale;
     this.ctx.shadowColor = 'rgba(255, 69, 0, 0.8)';
     this.ctx.beginPath();
-    this.ctx.arc(currentX, currentY, 40, 0, 2 * Math.PI);
+    this.ctx.arc(currentX, currentY, 40 * effectScale, 0, 2 * Math.PI);
     this.ctx.fill();
 
     // Impact effect at target
     if (progress > 0.9) {
       const impactProgress = (progress - 0.9) / 0.1;
-      const impactRadius = 60 * impactProgress;
+      const impactRadius = 60 * impactProgress * effectScale;
       const impactAlpha = 1 - impactProgress;
 
       this.ctx.strokeStyle = `rgba(255, 100, 0, ${impactAlpha})`;
@@ -2191,13 +2269,14 @@ export class Renderer {
     y1: number,
     x2: number,
     y2: number,
-    progress: number
+    progress: number,
+    effectScale: number
   ): void {
     if (progress > 1) progress = 1;
 
     const centerX = (x1 + x2) / 2;
     const centerY = (y1 + y2) / 2;
-    const maxRadius = Math.abs(x2 - x1) / 2;
+    const maxRadius = Math.abs(x2 - x1) / 2 * effectScale;
 
     // Expanding frost waves
     const waveCount = 3;

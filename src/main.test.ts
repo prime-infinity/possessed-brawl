@@ -117,16 +117,60 @@ describe('Application', () => {
   });
   
   describe('practice completion', () => {
-    it('should start a real match after practice', () => {
+    it('opens wizard selection before starting a real match', () => {
+      vi.useFakeTimers();
       const app = new Application();
 
       (app as any).exitPracticeMode();
+
+      const overlay = document.getElementById('character-selection-overlay');
+      expect(overlay).not.toBeNull();
+      expect((app as any).gameEngine).toBeNull();
+
+      (overlay?.querySelector('.character-card') as HTMLButtonElement).click();
+      expect(overlay?.querySelector('.character-reveal')?.textContent).toContain('AI chose');
+      vi.advanceTimersByTime(2199);
+      expect(document.getElementById('character-selection-overlay')).not.toBeNull();
+      vi.advanceTimersByTime(1);
 
       expect(app.getState()).toBe('active');
       expect((app as any).inGameplayMode).toBe(true);
       expect((app as any).gameEngine).not.toBeNull();
       expect((app as any).aiWizard).not.toBeNull();
+      expect((app as any).playerCharacter).not.toBeNull();
+      expect((app as any).aiCharacter).not.toBe((app as any).playerCharacter);
       expect((app as any).audioManager.getMusicMode()).toBe('combat');
+      vi.useRealTimers();
+    });
+  });
+
+  describe('round restart', () => {
+    it('keeps one result screen and starts the new match', () => {
+      vi.useFakeTimers();
+      const app = new Application();
+      (app as any).playerCharacter = 'mana-lisa';
+      (app as any).aiCharacter = 'nikola-zapla';
+      (app as any).initializeGameplayComponents();
+      (app as any).inGameplayMode = true;
+
+      (app as any).gameEngine.applyDamage('ai', 100);
+      (app as any).updateGameplay(16);
+      (app as any).updateGameplay(16);
+      expect(document.querySelectorAll('#play-again-btn')).toHaveLength(1);
+
+      (document.getElementById('play-again-btn') as HTMLButtonElement).click();
+      expect(document.getElementById('character-selection-overlay')).not.toBeNull();
+
+      (app as any).updateGameplay(16);
+      expect(document.querySelectorAll('#play-again-btn')).toHaveLength(0);
+
+      const card = document.querySelector('.character-card') as HTMLButtonElement;
+      card.click();
+      vi.advanceTimersByTime(2200);
+
+      expect((app as any).gameEngine.getMatchState()).toBe('fighting');
+      expect((app as any).roundEndShown).toBe(false);
+      vi.useRealTimers();
     });
   });
 

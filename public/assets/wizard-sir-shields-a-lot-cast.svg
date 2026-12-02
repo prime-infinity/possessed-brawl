@@ -1,0 +1,21 @@
+<!-- BRIEF: Sir Shields-a-Lot casting pose; matches idle art, braced stance, raised wand, three-layer tower shield; 430x520 SVG. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 520">
+  <defs>
+    <linearGradient id="robe" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#72def2"/><stop offset=".46" stop-color="#24758f"/><stop offset="1" stop-color="#123044"/></linearGradient>
+    <linearGradient id="metal"><stop stop-color="#e9fbff"/><stop offset=".45" stop-color="#7cb8c8"/><stop offset="1" stop-color="#315b70"/></linearGradient>
+    <filter id="shadow"><feDropShadow dx="0" dy="12" stdDeviation="10" flood-opacity=".8"/></filter>
+    <filter id="glow"><feGaussianBlur stdDeviation="11"/></filter>
+  </defs>
+  <ellipse id="shadow" cx="184" cy="491" rx="127" ry="19" fill="#000" opacity=".58"/>
+  <g id="body" filter="url(#shadow)">
+    <path id="cloak" d="M91 463q18-160 49-229h89q32 99 44 229-91 38-182 0z" fill="url(#robe)" stroke="#071a24" stroke-width="9"/>
+    <path id="armor" d="M131 242q53 38 106 0l20 76q-72 42-145 0z" fill="url(#metal)" stroke="#163c4b" stroke-width="7"/>
+    <path id="belt" d="M114 334h142" stroke="#e2c68b" stroke-width="13"/><circle cx="185" cy="334" r="14" fill="#91e8ff" stroke="#224d5f" stroke-width="5"/>
+    <g id="casting-arms" fill="none" stroke="#397f93" stroke-width="38" stroke-linecap="round"><path d="M135 268Q91 255 61 292"/><path d="M230 264Q291 244 334 186"/></g>
+    <g id="hands" fill="#a97961" stroke="#543830" stroke-width="5"><circle cx="61" cy="292" r="18"/><circle cx="334" cy="186" r="18"/></g>
+    <g id="wand"><path d="M340 179l32-103" stroke="#614526" stroke-width="10" stroke-linecap="round"/><path d="M369 84l10-27" stroke="#d7f8ff" stroke-width="5"/></g>
+    <g id="head"><path d="M146 176q0 73 39 88 40-13 40-88z" fill="#b17f67" stroke="#563a31" stroke-width="7"/><path d="M158 216q5 60 27 72 25-13 29-72-28 25-56 0z" fill="#d7e8e8" stroke="#6e858a" stroke-width="5"/><path d="M161 190q11-8 20 0m12 0q10-8 18 0" fill="none" stroke="#362624" stroke-width="5"/><circle cx="172" cy="194" r="4" fill="#91e8ff"/><circle cx="202" cy="194" r="4" fill="#91e8ff"/><circle cx="202" cy="194" r="11" fill="none" stroke="#e2c68b" stroke-width="3"/></g>
+    <g id="hat"><path d="M93 178q92-46 186 0-83 31-186 0z" fill="#2d7187" stroke="#081c27" stroke-width="8"/><path d="M130 166l20-92q37-28 72 0l20 92z" fill="url(#metal)" stroke="#102e3b" stroke-width="9"/><path d="M147 92q39 17 78 0" fill="none" stroke="#e2c68b" stroke-width="8"/><circle cx="185" cy="72" r="9" fill="#91e8ff"/></g>
+  </g>
+  <g id="spell-shield"><path d="M282 210l126-27v151q-8 103-63 137-55-37-63-137z" fill="#55cfff" opacity=".17" stroke="#d9f9ff" stroke-width="8"/><path d="M296 226l99-21v125q-6 82-50 108-43-29-49-108z" fill="#91e8ff" opacity=".13" stroke="#79e6ff" stroke-width="5"/><circle cx="345" cy="306" r="72" fill="#55cfff" opacity=".14" filter="url(#glow)"/><path d="M345 242v128M305 306h80" stroke="#e2c68b" stroke-width="8"/><g fill="#f4ffff"><circle cx="345" cy="225" r="7"/><circle cx="409" cy="268" r="7"/><circle cx="402" cy="350" r="7"/></g></g>
+</svg>

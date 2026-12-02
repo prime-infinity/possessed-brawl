@@ -1,0 +1,23 @@
+<!-- BRIEF: Original fiery duel wizard; red-orange palette, flame hat, ember beard, large fire orb; 360x520 SVG. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 520">
+  <defs>
+    <linearGradient id="scorch-robe" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff805c"/><stop offset=".48" stop-color="#a62c35"/><stop offset="1" stop-color="#341020"/></linearGradient>
+    <linearGradient id="scorch-gold"><stop stop-color="#fff0a6"/><stop offset=".5" stop-color="#e59532"/><stop offset="1" stop-color="#fff1a8"/></linearGradient>
+    <radialGradient id="scorch-fire"><stop stop-color="#fff9bd"/><stop offset=".28" stop-color="#ffbe3d"/><stop offset=".7" stop-color="#ff4d2d"/><stop offset="1" stop-color="#8c172d"/></radialGradient>
+    <filter id="scorch-shadow"><feDropShadow dx="0" dy="12" stdDeviation="10" flood-opacity=".78"/></filter>
+    <filter id="scorch-glow"><feGaussianBlur stdDeviation="10"/></filter>
+  </defs>
+  <ellipse id="shadow" cx="180" cy="491" rx="118" ry="19" fill="#000" opacity=".58"/>
+  <g id="body" filter="url(#scorch-shadow)">
+    <path id="cloak" d="M105 463q20-161 30-229h92q19 122 30 229-75 38-152 0z" fill="url(#scorch-robe)" stroke="#230a16" stroke-width="8"/>
+    <path id="lapels" d="M136 242l44 50 47-50 19 44-65 46-66-46z" fill="#5a1726" stroke="#2a0a17" stroke-width="6"/>
+    <path id="hem" d="M116 423q66 34 132 0" fill="none" stroke="url(#scorch-gold)" stroke-width="10"/>
+    <g id="arms" fill="none" stroke-linecap="round"><path d="M142 258Q87 294 75 361" stroke="#7b2130" stroke-width="34"/><path d="M219 257q58 23 73 79" stroke="#b73836" stroke-width="34"/></g>
+    <g id="hands" fill="#bb805f" stroke="#61392f" stroke-width="5"><circle cx="75" cy="361" r="18"/><circle cx="292" cy="336" r="18"/></g>
+    <path id="wand" d="M301 330l32-91" stroke="#713b22" stroke-width="10" stroke-linecap="round"/><path d="M330 246l10-25" stroke="#ffd375" stroke-width="5"/>
+    <g id="head"><path d="M144 177q-2 75 36 90 40-11 40-90z" fill="#bd8462" stroke="#623b31" stroke-width="7"/><path d="M151 212q8 79 30 84 27-17 29-84-30 29-59 0z" fill="#e76a39" stroke="#7b2d2b" stroke-width="6"/><path d="M161 190q10-8 19 0m9 0q10-8 18 0" fill="none" stroke="#42211e" stroke-width="5" stroke-linecap="round"/><circle cx="170" cy="194" r="4" fill="#ffd76c"/><circle cx="198" cy="194" r="4" fill="#ffd76c"/></g>
+    <g id="hat"><path d="M82 177q98-55 194 0-77 36-194 0z" fill="#771d2d" stroke="#250915" stroke-width="8"/><path d="M126 166Q143 48 210 27q8 49 55 93-57-18-67 45z" fill="url(#scorch-robe)" stroke="#250915" stroke-width="9"/><path d="M203 32q34 24 20 61-7-21-27-18 16-18 7-43z" fill="#ff9b36"/><path d="M124 159q57 30 111 0" fill="none" stroke="url(#scorch-gold)" stroke-width="11"/><circle cx="180" cy="166" r="14" fill="url(#scorch-fire)" stroke="#ffe59a" stroke-width="4"/></g>
+  </g>
+  <g id="fire-orb"><circle cx="326" cy="215" r="38" fill="#ff5a2d" opacity=".28" filter="url(#scorch-glow)"/><circle cx="326" cy="215" r="17" fill="url(#scorch-fire)"/><path d="M326 192c13 12 14 23 0 38-16-10-15-25 0-38z" fill="#fff0a4" opacity=".7"/></g>
+  <g id="embers" fill="#ffd45f"><circle cx="47" cy="310" r="4"/><circle cx="315" cy="285" r="3"/><circle cx="62" cy="402" r="3"/></g>
+</svg>

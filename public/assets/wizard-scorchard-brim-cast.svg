@@ -1,0 +1,22 @@
+<!-- BRIEF: Scorchard Brim casting pose; matches idle art, thrust wand, swept cloak, large fire orb; 430x520 SVG. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 520">
+  <defs>
+    <linearGradient id="robe" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff805c"/><stop offset=".48" stop-color="#a62c35"/><stop offset="1" stop-color="#341020"/></linearGradient>
+    <linearGradient id="gold"><stop stop-color="#fff0a6"/><stop offset=".5" stop-color="#e59532"/><stop offset="1" stop-color="#fff1a8"/></linearGradient>
+    <radialGradient id="fire"><stop stop-color="#fffbd1"/><stop offset=".24" stop-color="#ffd04d"/><stop offset=".62" stop-color="#ff512e"/><stop offset="1" stop-color="#8c172d"/></radialGradient>
+    <filter id="shadow"><feDropShadow dx="0" dy="12" stdDeviation="10" flood-opacity=".8"/></filter>
+    <filter id="glow"><feGaussianBlur stdDeviation="12"/></filter>
+  </defs>
+  <ellipse id="shadow" cx="185" cy="491" rx="122" ry="19" fill="#000" opacity=".58"/>
+  <g id="body" filter="url(#shadow)">
+    <path id="cloak" d="M104 463q21-162 34-229h92q20 122 34 229-78 39-160 0z" fill="url(#robe)" stroke="#230a16" stroke-width="8"/>
+    <path id="lapels" d="M138 242l46 50 47-50 20 44-66 46-69-46z" fill="#5a1726" stroke="#2a0a17" stroke-width="6"/>
+    <path id="hem" d="M116 423q70 34 141 0" fill="none" stroke="url(#gold)" stroke-width="10"/>
+    <g id="casting-arms" fill="none" stroke-linecap="round"><path d="M145 263Q94 276 61 324" stroke="#7b2130" stroke-width="34"/><path d="M225 259Q286 236 337 177" stroke="#b73836" stroke-width="34"/></g>
+    <g id="hands" fill="#bb805f" stroke="#61392f" stroke-width="5"><circle cx="61" cy="324" r="18"/><circle cx="337" cy="177" r="18"/></g>
+    <g id="wand"><path d="M344 169l42-91" stroke="#713b22" stroke-width="10" stroke-linecap="round"/><path d="M382 86l13-27" stroke="#ffd375" stroke-width="5"/></g>
+    <g id="head"><path d="M147 177q-2 75 38 90 40-11 42-90z" fill="#bd8462" stroke="#623b31" stroke-width="7"/><path d="M155 212q8 79 31 84 27-17 29-84-30 29-60 0z" fill="#e76a39" stroke="#7b2d2b" stroke-width="6"/><path d="M163 190q10-8 20 0m10 0q10-8 18 0" fill="none" stroke="#42211e" stroke-width="5"/><circle cx="173" cy="194" r="4" fill="#ffd76c"/><circle cx="203" cy="194" r="4" fill="#ffd76c"/></g>
+    <g id="hat"><path d="M88 177q101-55 199 0-79 36-199 0z" fill="#771d2d" stroke="#250915" stroke-width="8"/><path d="M130 166Q148 48 218 27q8 49 55 93-57-18-67 45z" fill="url(#robe)" stroke="#250915" stroke-width="9"/><path d="M211 32q34 24 20 61-7-21-27-18 16-18 7-43z" fill="#ff9b36"/><path d="M128 159q59 30 114 0" fill="none" stroke="url(#gold)" stroke-width="11"/><circle cx="185" cy="166" r="14" fill="url(#fire)" stroke="#ffe59a" stroke-width="4"/></g>
+  </g>
+  <g id="spell-fireball"><circle cx="397" cy="61" r="58" fill="#ff5a2d" opacity=".27" filter="url(#glow)"/><circle cx="397" cy="61" r="28" fill="url(#fire)"/><path d="M397 29c22 21 23 42 0 64-25-17-24-43 0-64z" fill="#fff0a4" opacity=".72"/><g fill="#ffd45f"><circle cx="357" cy="55" r="4"/><circle cx="410" cy="111" r="5"/><circle cx="368" cy="104" r="3"/></g></g>
+</svg>

@@ -1,0 +1,21 @@
+<!-- BRIEF: Original lightning wizard; tall violet silhouette, bent bolt hat, wild white hair, coil staff and electric arcs; 360x520 SVG. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 520">
+  <defs>
+    <linearGradient id="zap-robe" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9a7cff"/><stop offset=".45" stop-color="#4a3489"/><stop offset="1" stop-color="#171337"/></linearGradient>
+    <linearGradient id="zap-bolt"><stop stop-color="#fffbd0"/><stop offset=".45" stop-color="#ffe45f"/><stop offset="1" stop-color="#e79f24"/></linearGradient>
+    <filter id="zap-shadow"><feDropShadow dx="0" dy="12" stdDeviation="10" flood-opacity=".8"/></filter>
+    <filter id="zap-glow"><feGaussianBlur stdDeviation="8"/></filter>
+  </defs>
+  <ellipse id="shadow" cx="180" cy="491" rx="112" ry="19" fill="#000" opacity=".58"/>
+  <g id="body" filter="url(#zap-shadow)">
+    <path id="cloak" d="M109 463q18-171 30-230h84q18 117 28 230-67 40-142 0z" fill="url(#zap-robe)" stroke="#0d0b24" stroke-width="8"/>
+    <path id="bolt-seam" d="M183 268l-20 66h24l-18 92 53-116h-27l20-42z" fill="url(#zap-bolt)" stroke="#3b285f" stroke-width="5"/>
+    <path id="collar" d="M128 239l52 42 50-42 13 40-63 38-64-38z" fill="#2c205b" stroke="#130d2f" stroke-width="7"/>
+    <g id="arms" fill="none" stroke="#593e9b" stroke-width="34" stroke-linecap="round"><path d="M137 262q-51 24-72 73"/><path d="M220 260q55 17 75 65"/></g>
+    <g id="hands" fill="#9e725d" stroke="#4d332d" stroke-width="5"><circle cx="66" cy="335" r="18"/><circle cx="296" cy="325" r="18"/></g>
+    <g id="coil-staff"><path d="M300 319l20-159" stroke="#60452d" stroke-width="10" stroke-linecap="round"/><path d="M309 175q26-12 8-27t10-28q25-10 4-30" fill="none" stroke="#d7d7eb" stroke-width="7"/><circle cx="331" cy="85" r="11" fill="#ffe45f"/><circle cx="331" cy="85" r="38" fill="#ffe45f" opacity=".16" filter="url(#zap-glow)"/></g>
+    <g id="head"><path d="M143 177q-1 73 37 88 39-12 40-88z" fill="#aa795f" stroke="#54342d" stroke-width="7"/><path d="M148 160l-25-18 26-8-15-25 34 13 12-34 12 34 34-13-15 25 26 8-25 18z" fill="#edf3f5" stroke="#74758b" stroke-width="6"/><path d="M153 213q5 72 28 78 25-16 28-78-28 25-56 0z" fill="#e8edf1" stroke="#77798a" stroke-width="5"/><path d="M158 190q11-10 21 0m10 0q11-10 19 0" fill="none" stroke="#342526" stroke-width="5"/><circle cx="169" cy="194" r="4" fill="#ffe45f"/><circle cx="199" cy="194" r="4" fill="#ffe45f"/></g>
+    <g id="hat"><path d="M87 175q91-45 187 0-73 33-187 0z" fill="#3a2774" stroke="#0c0920" stroke-width="8"/><path d="M126 164l43-123 36 54 43-31-32 99z" fill="url(#zap-robe)" stroke="#0c0920" stroke-width="9"/><path d="M167 45l29 51-25 24 43-19" fill="none" stroke="url(#zap-bolt)" stroke-width="10" stroke-linejoin="round"/><path d="M122 158q59 28 117 0" fill="none" stroke="url(#zap-bolt)" stroke-width="10"/></g>
+  </g>
+  <g id="electric-arcs" fill="none" stroke="#fff37a" stroke-width="5" stroke-linecap="round"><path d="M42 268l20-15-6 24 22-11"/><path d="M277 235l18-18-3 25 21-8"/><path d="M98 414l17-13-3 20 18-7"/></g>
+</svg>
