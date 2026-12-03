@@ -14,10 +14,17 @@ import { Renderer } from './components/Renderer';
 import { ThresholdTuningUI } from './components/ThresholdTuningUI';
 import { StrokeCapture } from './components/StrokeCapture';
 import { GestureRecognizer } from './components/GestureRecognizer';
-import { GameEngine, MatchState, WizardStatusEffect } from './components/GameEngine';
+import { GameEngine, GameState, MatchState, WizardStatusEffect } from './components/GameEngine';
 import { SpellSystem } from './components/SpellSystem';
 import { AIWizard } from './components/AIWizard';
 import { AudioManager } from './components/AudioManager';
+import {
+  ChallengeResponse,
+  DuelChallenge,
+  MatchEvent,
+  MultiplayerService,
+  OnlineGuest
+} from './components/MultiplayerService';
 import { HauntedScene, pickRandomHauntedScene } from './config/hauntedScenes';
 import {
   CHARACTER_ROSTER,
@@ -38,6 +45,15 @@ export enum AppState {
   ACTIVE = 'active',
   ERROR = 'error',
   PAUSED = 'paused'
+}
+
+interface OnlineMatchSession {
+  matchId: string;
+  isHost: boolean;
+  opponent: OnlineGuest;
+  localCharacter: CharacterId | null;
+  remoteCharacter: CharacterId | null;
+  stateBroadcastTimer: number;
 }
 
 /**
@@ -108,6 +124,20 @@ export class Application {
   private aiCharacter: CharacterId | null = null;
   private characterSelectionOverlay: HTMLDivElement | null = null;
   private roundEndShown: boolean = false;
+
+  // Anonymous Supabase multiplayer
+  private multiplayer: MultiplayerService | null = null;
+  private onlinePlayers: OnlineGuest[] = [];
+  private onlineMatch: OnlineMatchSession | null = null;
+  private pendingChallenge: DuelChallenge | null = null;
+  private challengeOverlay: HTMLDivElement | null = null;
+  private onlineCharacterOverlay: HTMLDivElement | null = null;
+  private onlineCharacterStartPending: boolean = false;
+  private onlineCastPending: boolean = false;
+  private networkPlayerCast: SpellType | null = null;
+  private networkAICast: SpellType | null = null;
+  private magicLoadingOverlay: HTMLDivElement | null = null;
+  private magicLoadingTimer: number | null = null;
   
   // Timing
   private lastFrameTime: number = 0;
@@ -129,6 +159,9 @@ export class Application {
   private startBtn: HTMLButtonElement;
   private practiceBtn: HTMLButtonElement;
   private loadingScreen: HTMLDivElement;
+  private onlinePlayerList: HTMLDivElement | null;
+  private lobbyMessage: HTMLParagraphElement | null;
+  private guestNameLabel: HTMLDivElement | null;
   private performanceWarning: HTMLDivElement | null = null;
   private audioUnlockHandler: ((event: Event) => void) | null = null;
 
@@ -141,6 +174,9 @@ export class Application {
     this.startBtn = document.getElementById('start-btn') as HTMLButtonElement;
     this.practiceBtn = document.getElementById('practice-btn') as HTMLButtonElement;
     this.loadingScreen = document.getElementById('loading-screen') as HTMLDivElement;
+    this.onlinePlayerList = document.getElementById('online-player-list') as HTMLDivElement | null;
+    this.lobbyMessage = document.getElementById('lobby-message') as HTMLParagraphElement | null;
+    this.guestNameLabel = document.getElementById('guest-name') as HTMLDivElement | null;
     
     if (!this.canvas || !this.startBtn || !this.practiceBtn || !this.loadingScreen) {
       throw new Error('Required DOM elements not found');
@@ -148,6 +184,9 @@ export class Application {
     
     // Initialize components
     this.poseDetector = new PoseDetector();
+    if (navigator.mediaDevices) {
+      void this.poseDetector.preload().catch(() => undefined);
+    }
     this.calibrator = new Calibrator();
     this.calibrationUI = new CalibrationUI({ canvas: this.canvas });
     this.renderer = new Renderer({ canvas: this.canvas });
@@ -161,6 +200,7 @@ export class Application {
     
     // Set up event handlers
     this.setupEventHandlers();
+    this.setupMultiplayer();
     
     console.log('Spell Duel - Application initialized');
   }
@@ -181,6 +221,72 @@ export class Application {
     this.applyScene(pickRandomHauntedScene(this.currentScene.id));
   }
 
+  private showMagicLoading(): void {
+    if (this.magicLoadingOverlay) return;
+    const messages = [
+      'Brewing enough landmarks for one wizard…',
+      'Teaching the cauldron where elbows live…',
+      'Polishing the invisible camera crystal…',
+      'Waking the tiny camera bats…',
+      'Adding one suspicious spoonful of pose magic…'
+    ];
+    let messageIndex = 0;
+    const overlay = document.createElement('div');
+    overlay.id = 'magic-loading-overlay';
+    overlay.className = 'game-overlay magic-loading-overlay';
+    overlay.setAttribute('role', 'status');
+    overlay.setAttribute('aria-live', 'polite');
+    overlay.innerHTML = `
+      <section class="game-panel magic-loading-panel">
+        <div class="game-kicker">Preparing the duel</div>
+        <h2 class="game-title game-title--small">Brewing Pose Magic</h2>
+        <div class="magic-loading-stage" aria-hidden="true">
+          <img class="magic-loading-wizard" src="/assets/wizard-mana-lisa-cast.svg" alt="">
+          <svg class="magic-cauldron" viewBox="0 0 120 100">
+            <defs>
+              <linearGradient id="cauldron-metal" x1="0" y1="0" x2="0" y2="1">
+                <stop stop-color="#466075"/>
+                <stop offset="1" stop-color="#111a28"/>
+              </linearGradient>
+              <radialGradient id="cauldron-brew">
+                <stop stop-color="#c5ffe0"/>
+                <stop offset=".45" stop-color="#54d6a1"/>
+                <stop offset="1" stop-color="#17644c"/>
+              </radialGradient>
+            </defs>
+            <ellipse cx="60" cy="28" rx="45" ry="14" fill="#0a101a" stroke="#91e8ff" stroke-width="3"/>
+            <ellipse cx="60" cy="28" rx="37" ry="9" fill="url(#cauldron-brew)"/>
+            <path d="M17 30h86q-5 55-43 58T17 30z" fill="url(#cauldron-metal)" stroke="#070b12" stroke-width="5"/>
+            <path d="M31 83l-7 13M89 83l7 13" stroke="#111a28" stroke-width="7" stroke-linecap="round"/>
+            <path d="M95 8L72 52" stroke="#e2c68b" stroke-width="6" stroke-linecap="round"/>
+          </svg>
+          <span class="magic-bubble" style="--bubble-right:42px;--bubble-size:13px;--bubble-delay:0s"></span>
+          <span class="magic-bubble" style="--bubble-right:73px;--bubble-size:9px;--bubble-delay:.45s"></span>
+          <span class="magic-bubble" style="--bubble-right:57px;--bubble-size:17px;--bubble-delay:.9s"></span>
+        </div>
+        <div class="magic-loading-rune" aria-hidden="true"></div>
+        <p class="magic-loading-copy">${messages[0]}</p>
+        <p class="game-subtle">The first visit may take longer.</p>
+      </section>
+    `;
+    document.body.appendChild(overlay);
+    this.magicLoadingOverlay = overlay;
+    const copy = overlay.querySelector('.magic-loading-copy');
+    this.magicLoadingTimer = window.setInterval(() => {
+      messageIndex = (messageIndex + 1) % messages.length;
+      if (copy) copy.textContent = messages[messageIndex];
+    }, 2200);
+  }
+
+  private hideMagicLoading(): void {
+    if (this.magicLoadingTimer !== null) {
+      window.clearInterval(this.magicLoadingTimer);
+      this.magicLoadingTimer = null;
+    }
+    this.magicLoadingOverlay?.remove();
+    this.magicLoadingOverlay = null;
+  }
+
   /**
    * Unlock browser audio on the first user gesture.
    */
@@ -189,15 +295,18 @@ export class Application {
 
     const updateButton = () => {
       if (!button) return;
+      const unlocked = this.audioManager.isUnlocked();
       const muted = this.audioManager.isMuted();
-      button.textContent = muted ? 'Sound Off' : 'Sound On';
-      button.setAttribute('aria-pressed', String(!muted));
+      button.textContent = !unlocked ? 'Tap for Sound' : muted ? 'Sound Off' : 'Sound On';
+      button.setAttribute('aria-pressed', String(unlocked && !muted));
     };
 
     this.audioUnlockHandler = (event: Event) => {
       if ((event.target as HTMLElement | null)?.id === 'sound-toggle') return;
-      void this.audioManager.unlock();
-      this.removeAudioUnlockListeners();
+      void this.audioManager.unlock().then(started => {
+        if (started) this.removeAudioUnlockListeners();
+        updateButton();
+      });
     };
 
     document.addEventListener('pointerdown', this.audioUnlockHandler, true);
@@ -205,9 +314,11 @@ export class Application {
 
     button?.addEventListener('click', async () => {
       if (!this.audioManager.isUnlocked()) {
-        await this.audioManager.unlock();
-        this.audioManager.setMuted(false);
-        this.removeAudioUnlockListeners();
+        const started = await this.audioManager.unlock();
+        if (started) {
+          this.audioManager.setMuted(false);
+          this.removeAudioUnlockListeners();
+        }
       } else {
         this.audioManager.toggleMuted();
       }
@@ -276,6 +387,159 @@ export class Application {
 
 
 
+  private setupMultiplayer(): void {
+    if (!this.onlinePlayerList) return;
+
+    const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+    const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+    if (!url || !key) {
+      this.setLobbyMessage('Online play needs Supabase settings.');
+      this.onlinePlayerList.innerHTML = '<div class="online-empty">Online play is not configured.</div>';
+      if (this.guestNameLabel) this.guestNameLabel.textContent = 'Offline';
+      return;
+    }
+
+    this.multiplayer = new MultiplayerService(url, key, {
+      onPlayersChanged: players => this.renderOnlinePlayers(players),
+      onChallenge: challenge => this.handleIncomingChallenge(challenge),
+      onChallengeResponse: response => this.handleChallengeResponse(response),
+      onMatchEvent: event => this.handleMatchEvent(event),
+      onOpponentLeft: () => this.handleOpponentLeft(),
+      onError: message => this.setLobbyMessage(message)
+    });
+
+    if (this.guestNameLabel) {
+      this.guestNameLabel.textContent = `You · ${this.multiplayer.guest.name}`;
+    }
+    this.multiplayer.connectLobby()
+      .then(() => this.setLobbyMessage('Choose an online player to challenge.'))
+      .catch(error => {
+        this.setLobbyMessage(error instanceof Error ? error.message : 'Online lobby failed.');
+        if (this.onlinePlayerList) {
+          this.onlinePlayerList.innerHTML = '<div class="online-empty">The online lobby is unavailable.</div>';
+        }
+      });
+  }
+
+  private setLobbyMessage(message: string): void {
+    if (this.lobbyMessage) this.lobbyMessage.textContent = message;
+  }
+
+  private renderOnlinePlayers(players: OnlineGuest[]): void {
+    this.onlinePlayers = players;
+    if (!this.onlinePlayerList) return;
+    this.onlinePlayerList.innerHTML = '';
+
+    const available = players.filter(player => player.status === 'available');
+    if (available.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'online-empty';
+      empty.textContent = 'No other players are ready yet.';
+      this.onlinePlayerList.appendChild(empty);
+      return;
+    }
+
+    for (const player of available) {
+      const row = document.createElement('div');
+      row.className = 'online-player';
+      const name = document.createElement('span');
+      name.className = 'online-player-name';
+      const dot = document.createElement('span');
+      dot.className = 'online-dot';
+      name.append(dot, document.createTextNode(player.name));
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'challenge-button';
+      button.textContent = 'Challenge';
+      button.addEventListener('click', () => void this.challengePlayer(player, button));
+      row.append(name, button);
+      this.onlinePlayerList.appendChild(row);
+    }
+  }
+
+  private async challengePlayer(player: OnlineGuest, button: HTMLButtonElement): Promise<void> {
+    if (!this.multiplayer || this.pendingChallenge || this.onlineMatch) return;
+    button.disabled = true;
+    this.setLobbyMessage(`Challenging ${player.name}…`);
+    try {
+      const challenge = await this.multiplayer.sendChallenge(player);
+      this.pendingChallenge = challenge;
+      window.setTimeout(() => {
+        if (this.pendingChallenge?.id === challenge.id) {
+          this.pendingChallenge = null;
+          this.setLobbyMessage(`${player.name} did not answer.`);
+          this.renderOnlinePlayers(this.onlinePlayers);
+        }
+      }, 20000);
+    } catch (error) {
+      button.disabled = false;
+      this.setLobbyMessage(error instanceof Error ? error.message : 'Challenge failed.');
+    }
+  }
+
+  private handleIncomingChallenge(challenge: DuelChallenge): void {
+    if (!this.multiplayer) return;
+    if (
+      this.onlineMatch ||
+      this.state !== AppState.NOT_STARTED ||
+      this.challengeOverlay ||
+      this.pendingChallenge ||
+      this.characterSelectionOverlay
+    ) {
+      void this.multiplayer.respondToChallenge(challenge, false);
+      return;
+    }
+
+    this.pendingChallenge = challenge;
+    const overlay = document.createElement('div');
+    overlay.className = 'game-overlay';
+    overlay.innerHTML = `
+      <section class="game-panel game-panel--compact">
+        <div class="game-kicker">Online challenge</div>
+        <h2 class="game-title game-title--small">A Wizard Approaches</h2>
+        <p class="game-copy" id="challenger-name"></p>
+        <div class="challenge-actions">
+          <button class="game-button" id="accept-challenge" type="button">Accept</button>
+          <button class="game-button game-button--secondary" id="decline-challenge" type="button">Decline</button>
+        </div>
+      </section>
+    `;
+    const label = overlay.querySelector('#challenger-name');
+    if (label) label.textContent = `${challenge.challenger.name} wants to duel.`;
+    document.body.appendChild(overlay);
+    this.challengeOverlay = overlay;
+
+    overlay.querySelector('#accept-challenge')?.addEventListener('click', async () => {
+      overlay.querySelectorAll('button').forEach(button => {
+        (button as HTMLButtonElement).disabled = true;
+      });
+      await this.multiplayer?.respondToChallenge(challenge, true);
+      overlay.remove();
+      this.challengeOverlay = null;
+      this.pendingChallenge = null;
+      await this.beginOnlineMatch(challenge.id, false, challenge.challenger);
+    });
+
+    overlay.querySelector('#decline-challenge')?.addEventListener('click', async () => {
+      await this.multiplayer?.respondToChallenge(challenge, false);
+      overlay.remove();
+      this.challengeOverlay = null;
+      this.pendingChallenge = null;
+    });
+  }
+
+  private handleChallengeResponse(response: ChallengeResponse): void {
+    if (!this.pendingChallenge || response.challengeId !== this.pendingChallenge.id) return;
+    this.pendingChallenge = null;
+    if (!response.accepted) {
+      this.setLobbyMessage(`${response.guest.name} declined the challenge.`);
+      this.renderOnlinePlayers(this.onlinePlayers);
+      return;
+    }
+    void this.beginOnlineMatch(response.challengeId, true, response.guest);
+  }
+
   /**
    * Set up event handlers for user interaction
    */
@@ -293,6 +557,7 @@ export class Application {
         });
       } else {
         // Returning users pick a wizard before the camera starts.
+        void this.multiplayer?.setStatus('busy');
         this.showCharacterSelection(() => {
           this.start().catch(error => {
             console.error('Failed to start application:', error);
@@ -417,6 +682,277 @@ export class Application {
     });
   }
 
+  private async beginOnlineMatch(
+    matchId: string,
+    isHost: boolean,
+    opponent: OnlineGuest
+  ): Promise<void> {
+    if (!this.multiplayer) return;
+    this.onlineMatch = {
+      matchId,
+      isHost,
+      opponent,
+      localCharacter: null,
+      remoteCharacter: null,
+      stateBroadcastTimer: 0
+    };
+    this.onlineCharacterStartPending = false;
+    this.setLobbyMessage(`Connecting to ${opponent.name}…`);
+
+    try {
+      await this.multiplayer.setStatus('busy');
+      await this.multiplayer.joinMatch(matchId, opponent.id);
+      this.showOnlineCharacterSelection();
+      await this.multiplayer.sendMatchEvent('peer_ready');
+    } catch (error) {
+      this.onlineMatch = null;
+      await this.multiplayer.setStatus('available').catch(() => undefined);
+      this.setLobbyMessage(error instanceof Error ? error.message : 'Duel connection failed.');
+    }
+  }
+
+  private showOnlineCharacterSelection(): void {
+    if (!this.onlineMatch || this.onlineCharacterOverlay) return;
+    const overlay = document.createElement('div');
+    overlay.id = 'online-character-selection';
+    overlay.className = 'game-overlay';
+    overlay.innerHTML = `
+      <section class="game-panel character-panel" aria-labelledby="online-character-title">
+        <div class="game-kicker">Online duel</div>
+        <h2 id="online-character-title" class="game-title game-title--small">Choose Your Wizard</h2>
+        <div class="character-grid">
+          ${CHARACTER_ROSTER.map(character => `
+            <button
+              type="button"
+              class="character-card"
+              data-character-id="${character.id}"
+              style="--character-accent: ${character.accent}"
+              aria-label="Choose ${character.name}. ${character.power.description}"
+            >
+              <img class="character-art" src="${character.idleAsset}" alt="${character.name}">
+              <span class="character-name">${character.name}</span>
+              <span class="character-power">${character.power.label}</span>
+              <span class="character-description">${character.power.description}</span>
+            </button>
+          `).join('')}
+        </div>
+        <p class="character-reveal" role="status" aria-live="polite">Pick your wizard.</p>
+      </section>
+    `;
+    document.body.appendChild(overlay);
+    this.onlineCharacterOverlay = overlay;
+
+    overlay.querySelectorAll<HTMLButtonElement>('.character-card').forEach(card => {
+      card.addEventListener('click', async () => {
+        if (!this.onlineMatch || this.onlineMatch.localCharacter) return;
+        const characterId = card.dataset.characterId as CharacterId;
+        if (!getCharacterDefinition(characterId)) return;
+        this.onlineMatch.localCharacter = characterId;
+        overlay.querySelectorAll<HTMLButtonElement>('.character-card').forEach(item => {
+          item.disabled = true;
+          item.classList.toggle('is-player', item.dataset.characterId === characterId);
+        });
+        await this.multiplayer?.sendMatchEvent('character_selected', { characterId });
+        this.updateOnlineCharacterSelection();
+      });
+    });
+    this.updateOnlineCharacterSelection();
+  }
+
+  private updateOnlineCharacterSelection(): void {
+    if (!this.onlineMatch || !this.onlineCharacterOverlay) return;
+    const { localCharacter, remoteCharacter, opponent } = this.onlineMatch;
+    this.onlineCharacterOverlay.querySelectorAll<HTMLButtonElement>('.character-card').forEach(card => {
+      card.classList.toggle('is-player', card.dataset.characterId === localCharacter);
+      card.classList.toggle('is-rival', card.dataset.characterId === remoteCharacter);
+    });
+    const reveal = this.onlineCharacterOverlay.querySelector('.character-reveal');
+    if (!localCharacter) {
+      if (reveal) reveal.textContent = 'Pick your wizard.';
+      return;
+    }
+    if (!remoteCharacter) {
+      if (reveal) reveal.textContent = `Waiting for ${opponent.name}…`;
+      return;
+    }
+    if (reveal) {
+      const local = getCharacterDefinition(localCharacter)?.name ?? 'Your wizard';
+      const remote = getCharacterDefinition(remoteCharacter)?.name ?? 'Rival wizard';
+      reveal.textContent = `${local} vs ${remote}`;
+    }
+    if (this.onlineCharacterStartPending) return;
+    this.onlineCharacterStartPending = true;
+    window.setTimeout(() => void this.startOnlineGame(), 1400);
+  }
+
+  private async startOnlineGame(): Promise<void> {
+    if (!this.onlineMatch?.localCharacter || !this.onlineMatch.remoteCharacter) return;
+    this.state = AppState.INITIALIZING;
+    this.audioManager.setMusicMode('combat');
+    this.showMagicLoading();
+    this.loadingScreen.classList.remove('active');
+    this.onlineCharacterOverlay?.remove();
+    this.onlineCharacterOverlay = null;
+
+    try {
+      await this.poseDetector.initialize();
+      this.initializeOnlineGameplayComponents();
+      this.canvas.classList.add('active');
+      this.showVideoPreview();
+      this.showInitialInstructions();
+      this.hideMagicLoading();
+      this.state = AppState.ACTIVE;
+      this.calibrationCompleted = true;
+      this.inGameplayMode = true;
+      if (!this.isRunning) {
+        this.isRunning = true;
+        this.lastFrameTime = performance.now();
+        this.mainLoop();
+      }
+      if (this.onlineMatch.isHost) await this.broadcastOnlineState();
+    } catch (error) {
+      this.hideMagicLoading();
+      await this.multiplayer?.leaveMatch().catch(() => undefined);
+      await this.multiplayer?.setStatus('available').catch(() => undefined);
+      this.onlineMatch = null;
+      this.handleError(error);
+    }
+  }
+
+  private initializeOnlineGameplayComponents(): void {
+    if (!this.onlineMatch?.localCharacter || !this.onlineMatch.remoteCharacter) return;
+    const hostCharacter = this.onlineMatch.isHost
+      ? this.onlineMatch.localCharacter
+      : this.onlineMatch.remoteCharacter;
+    const guestCharacter = this.onlineMatch.isHost
+      ? this.onlineMatch.remoteCharacter
+      : this.onlineMatch.localCharacter;
+
+    this.playerCharacter = hostCharacter;
+    this.aiCharacter = guestCharacter;
+    this.roundEndShown = false;
+    this.spellSystem = new SpellSystem();
+    this.gameEngine = new GameEngine();
+    this.gameEngine.initialize({
+      roundDuration: 90,
+      manaRegenRate: 5,
+      startingHealth: 100,
+      startingMana: 100,
+      playerCharacter: hostCharacter,
+      aiCharacter: guestCharacter
+    });
+    this.aiWizard = null;
+    if (!this.gestureRecognizer) this.gestureRecognizer = new GestureRecognizer();
+    this.gameEngine.startRound();
+  }
+
+  private handleMatchEvent(event: MatchEvent): void {
+    if (!this.onlineMatch) return;
+
+    if (event.type === 'peer_ready') {
+      if (this.onlineMatch.localCharacter) {
+        void this.multiplayer?.sendMatchEvent('character_selected', {
+          characterId: this.onlineMatch.localCharacter
+        });
+      }
+      return;
+    }
+
+    if (event.type === 'character_selected') {
+      const characterId = (event.data as { characterId?: CharacterId } | undefined)?.characterId;
+      if (characterId && getCharacterDefinition(characterId)) {
+        this.onlineMatch.remoteCharacter = characterId;
+        this.updateOnlineCharacterSelection();
+      }
+      return;
+    }
+
+    if (event.type === 'cast_spell' && this.onlineMatch.isHost && this.gameEngine) {
+      const spell = (event.data as { spell?: SpellType } | undefined)?.spell;
+      if (!spell || !Object.values(SpellType).includes(spell)) return;
+      const result = this.gameEngine.castAISpell(spell);
+      void this.multiplayer?.sendMatchEvent('cast_result', {
+        spell,
+        success: result.success,
+        reason: result.reason
+      });
+      if (result.success) {
+        this.audioManager.playSpellCast(spell);
+        if (spell === SpellType.LIGHTNING) this.audioManager.playSpellImpact(spell);
+        void this.broadcastOnlineState();
+      }
+      return;
+    }
+
+    if (event.type === 'cast_result' && !this.onlineMatch.isHost) {
+      const result = event.data as { spell?: SpellType; success?: boolean; reason?: string } | undefined;
+      this.onlineCastPending = false;
+      if (result?.success && result.spell) {
+        this.networkAICast = result.spell;
+        this.audioManager.playSpellCast(result.spell);
+        if (result.spell === SpellType.LIGHTNING) this.audioManager.playSpellImpact(result.spell);
+      } else if (result?.reason) {
+        this.showSpellCastFailure(result.reason);
+      }
+      return;
+    }
+
+    if (event.type === 'state_snapshot' && !this.onlineMatch.isHost && this.gameEngine) {
+      const state = event.data as GameState;
+      if (!state?.playerWizard || !state?.aiWizard) return;
+      if (state.playerWizard.currentCast && state.playerWizard.currentCast !== this.networkPlayerCast) {
+        this.audioManager.playSpellCast(state.playerWizard.currentCast);
+        if (state.playerWizard.currentCast === SpellType.LIGHTNING) {
+          this.audioManager.playSpellImpact(state.playerWizard.currentCast);
+        }
+      }
+      this.networkPlayerCast = state.playerWizard.currentCast;
+      this.networkAICast = state.aiWizard.currentCast;
+      this.gameEngine.replaceState(state);
+      this.playNewImpactSounds();
+      const roundResult = this.gameEngine.checkRoundEnd();
+      if (roundResult && !this.roundEndShown) {
+        this.roundEndShown = true;
+        this.handleRoundEnd(roundResult.winner);
+      }
+      return;
+    }
+
+    if (event.type === 'leave_match') this.handleOpponentLeft();
+  }
+
+  private async broadcastOnlineState(): Promise<void> {
+    if (!this.onlineMatch?.isHost || !this.gameEngine) return;
+    await this.multiplayer?.sendMatchEvent('state_snapshot', this.gameEngine.getState());
+  }
+
+  private handleOpponentLeft(): void {
+    if (!this.onlineMatch || this.roundEndShown) return;
+    this.roundEndShown = true;
+    this.onlineCharacterOverlay?.remove();
+    this.onlineCharacterOverlay = null;
+    const overlay = document.createElement('div');
+    overlay.className = 'game-overlay';
+    overlay.innerHTML = `
+      <section class="game-panel game-panel--compact">
+        <div class="game-kicker">Online duel</div>
+        <h2 class="game-title game-title--small">Opponent Left</h2>
+        <p class="game-copy">The duel ended. You win this round.</p>
+        <button class="game-button" id="return-lobby-btn" type="button">Return to Lobby</button>
+      </section>
+    `;
+    document.body.appendChild(overlay);
+    overlay.querySelector('#return-lobby-btn')?.addEventListener('click', () => {
+      void this.returnToOnlineLobby();
+    });
+  }
+
+  private async returnToOnlineLobby(): Promise<void> {
+    await this.multiplayer?.leaveMatch().catch(() => undefined);
+    await this.multiplayer?.setStatus('available').catch(() => undefined);
+    window.location.reload();
+  }
+
   /**
    * Start practice mode
    */
@@ -428,10 +964,12 @@ export class Application {
     
     try {
       this.state = AppState.INITIALIZING;
+      void this.multiplayer?.setStatus('busy');
       this.audioManager.setMusicMode('setup');
       this.isPracticeMode = true;
       this.currentPracticeIndex = 0;
       console.log('Starting practice mode...');
+      this.showMagicLoading();
       
       // Hide loading screen
       this.loadingScreen.classList.remove('active');
@@ -447,6 +985,7 @@ export class Application {
       
       // Show initial instructions
       this.showInitialInstructions();
+      this.hideMagicLoading();
       
       // Initialize gesture recognizer
       this.gestureRecognizer = new GestureRecognizer();
@@ -466,6 +1005,7 @@ export class Application {
       this.mainLoop();
       
     } catch (error) {
+      this.hideMagicLoading();
       console.error('Failed to start practice:', error);
       this.handleError(error);
       throw error;
@@ -488,8 +1028,10 @@ export class Application {
     
     try {
       this.state = AppState.INITIALIZING;
+      void this.multiplayer?.setStatus('busy');
       this.audioManager.setMusicMode('combat');
       console.log('Starting application - Gameplay Mode...');
+      this.showMagicLoading();
       
       // Hide loading screen
       this.loadingScreen.classList.remove('active');
@@ -509,6 +1051,7 @@ export class Application {
       
       // Show initial instruction overlay
       this.showInitialInstructions();
+      this.hideMagicLoading();
       
       // SKIP hand selection and calibration - go directly to active gameplay
       console.log('⚠️ SKIPPING hand selection and calibration');
@@ -523,6 +1066,7 @@ export class Application {
       this.mainLoop();
       
     } catch (error) {
+      this.hideMagicLoading();
       console.error('Failed to start application:', error);
       this.handleError(error);
       throw error;
@@ -1446,7 +1990,7 @@ export class Application {
     this.previousLandmarks = this.currentLandmarks;
     
     // Step 2: Update Stage 2 components if in gameplay mode
-    if (this.inGameplayMode && this.gameEngine && this.aiWizard) {
+    if (this.inGameplayMode && this.gameEngine) {
       this.updateGameplay(deltaTime);
     }
     
@@ -1462,7 +2006,12 @@ export class Application {
    * **Validates: Requirements 17.1, 17.2, 17.3, 18.2, 18.3**
    */
   private updateGameplay(deltaTime: number): void {
-    if (!this.gameEngine || !this.aiWizard) return;
+    if (!this.gameEngine) return;
+    if (this.onlineMatch) {
+      this.updateOnlineGameplay(deltaTime);
+      return;
+    }
+    if (!this.aiWizard) return;
     
     // Update game engine (mana regen, round timer, impacts, etc.)
     this.gameEngine.update(deltaTime);
@@ -1492,6 +2041,25 @@ export class Application {
     if (roundResult && !this.roundEndShown) {
       this.roundEndShown = true;
       this.handleRoundEnd(roundResult.winner);
+    }
+  }
+
+  private updateOnlineGameplay(deltaTime: number): void {
+    if (!this.onlineMatch || !this.gameEngine) return;
+    if (this.onlineMatch.isHost) {
+      this.gameEngine.update(deltaTime);
+      this.playNewImpactSounds();
+      this.onlineMatch.stateBroadcastTimer += deltaTime;
+      if (this.onlineMatch.stateBroadcastTimer >= 100) {
+        this.onlineMatch.stateBroadcastTimer = 0;
+        void this.broadcastOnlineState();
+      }
+      const roundResult = this.gameEngine.checkRoundEnd();
+      if (roundResult && !this.roundEndShown) {
+        this.roundEndShown = true;
+        void this.broadcastOnlineState();
+        this.handleRoundEnd(roundResult.winner);
+      }
     }
   }
 
@@ -1525,12 +2093,23 @@ export class Application {
     const roundEndOverlay = document.createElement('div');
     roundEndOverlay.className = 'game-overlay';
     
-    const aiName = getCharacterDefinition(this.aiCharacter)?.name ?? 'The Warden';
-    const winnerText = winner === 'player' ? 'You Win' : winner === 'ai' ? `${aiName} Wins` : 'Draw';
-    const eyebrow = winner === 'player' ? 'Victory' : winner === 'ai' ? 'Round lost' : 'Round complete';
-    const emoji = winner === 'player' ? '✦' : winner === 'ai' ? '☾' : '◆';
+    const aiName = this.onlineMatch
+      ? 'Rival'
+      : getCharacterDefinition(this.aiCharacter)?.name ?? 'The Warden';
+    const localWon = this.onlineMatch
+      ? (this.onlineMatch.isHost ? winner === 'player' : winner === 'ai')
+      : winner === 'player';
+    const localLost = winner !== 'draw' && !localWon;
+    const winnerText = winner === 'draw' ? 'Draw' : localWon ? 'You Win' : `${aiName} Wins`;
+    const eyebrow = winner === 'draw' ? 'Round complete' : localLost ? 'Round lost' : 'Victory';
+    const emoji = winner === 'draw' ? '◆' : localWon ? '✦' : '☾';
     
     if (!this.gameEngine) return;
+    const playerScore = this.gameEngine.getPlayerScore();
+    const aiScore = this.gameEngine.getAIScore();
+    const localScore = this.onlineMatch?.isHost === false ? aiScore : playerScore;
+    const rivalScore = this.onlineMatch?.isHost === false ? playerScore : aiScore;
+    const actionLabel = this.onlineMatch ? 'Return to Lobby' : 'Play Again';
     
     roundEndOverlay.innerHTML = `
       <section class="game-panel game-panel--compact">
@@ -1538,10 +2117,10 @@ export class Application {
         <div class="spell-result-emoji">${emoji}</div>
         <h2 class="game-title game-title--small">${winnerText}</h2>
         <div class="spell-list">
-          <div>Your score · ${this.gameEngine.getPlayerScore()}</div>
-          <div>AI score · ${this.gameEngine.getAIScore()}</div>
+          <div>Your score · ${localScore}</div>
+          <div>${this.onlineMatch ? 'Rival' : 'AI'} score · ${rivalScore}</div>
         </div>
-        <button id="play-again-btn" class="game-button">Play Again</button>
+        <button id="play-again-btn" class="game-button">${actionLabel}</button>
       </section>
     `;
     
@@ -1552,6 +2131,10 @@ export class Application {
     if (playAgainBtn) {
       playAgainBtn.addEventListener('click', () => {
         roundEndOverlay.remove();
+        if (this.onlineMatch) {
+          void this.returnToOnlineLobby();
+          return;
+        }
         this.randomizeScene();
         this.showCharacterSelection(() => {
           this.initializeGameplayComponents();
@@ -1571,8 +2154,11 @@ export class Application {
     // Remove initial instructions once landmarks are detected
     this.removeInitialInstructions();
 
-    // Status effects lock player input until their timer expires.
-    if (this.inGameplayMode && this.gameEngine?.getPlayerWizard().statusEffect) {
+    // Status effects lock local input until their timer expires.
+    const localWizard = this.onlineMatch && !this.onlineMatch.isHost
+      ? this.gameEngine?.getAIWizard()
+      : this.gameEngine?.getPlayerWizard();
+    if (this.inGameplayMode && localWizard?.statusEffect) {
       this.offHandArmed = false;
       this.currentTrail = [];
       return;
@@ -1665,7 +2251,12 @@ export class Application {
    * **Validates: Requirements 14.8, 15.2, 18.1**
    */
   private handleGameplaySpellCast(spell: RecognizedSpell): void {
-    if (!this.gameEngine || !this.aiWizard) return;
+    if (!this.gameEngine) return;
+    if (this.onlineMatch) {
+      this.handleOnlineSpellCast(spell);
+      return;
+    }
+    if (!this.aiWizard) return;
     
     // Cast player spell through GameEngine
     const castResult = this.gameEngine.castPlayerSpell(spell);
@@ -1693,6 +2284,43 @@ export class Application {
       // Display failure message
       this.showSpellCastFailure(castResult.reason || 'Unknown error');
     }
+  }
+
+  private handleOnlineSpellCast(spell: RecognizedSpell): void {
+    if (!this.onlineMatch || !this.gameEngine) return;
+
+    if (this.onlineMatch.isHost) {
+      const result = this.gameEngine.castPlayerSpell(spell);
+      if (result.success) {
+        this.audioManager.playSpellCast(spell.type);
+        if (spell.type === SpellType.LIGHTNING) this.audioManager.playSpellImpact(spell.type);
+        void this.broadcastOnlineState();
+      } else {
+        this.lastRecognizedSpell = null;
+        this.showSpellCastFailure(result.reason || 'Spell rejected');
+      }
+      return;
+    }
+
+    if (this.onlineCastPending) {
+      this.lastRecognizedSpell = null;
+      this.showSpellCastFailure('Waiting for the last spell');
+      return;
+    }
+    const wizard = this.gameEngine.getAIWizard();
+    const manaCost = this.spellSystem?.getManaCost(spell.type) ?? 0;
+    if (wizard.statusEffect || wizard.currentCast || wizard.mana < manaCost) {
+      this.lastRecognizedSpell = null;
+      this.showSpellCastFailure(
+        wizard.statusEffect ? wizard.statusEffect : wizard.currentCast ? 'already casting' : 'insufficient mana'
+      );
+      return;
+    }
+    this.onlineCastPending = true;
+    void this.multiplayer?.sendMatchEvent('cast_spell', { spell: spell.type }).catch(error => {
+      this.onlineCastPending = false;
+      this.showSpellCastFailure(error instanceof Error ? error.message : 'Network cast failed');
+    });
   }
 
   /**
@@ -2339,6 +2967,12 @@ export class Application {
     if (!this.gameEngine) return;
     
     const gameState = this.gameEngine.getState();
+    const playerName = this.onlineMatch
+      ? (this.onlineMatch.isHost ? this.multiplayer?.guest.name : this.onlineMatch.opponent.name)
+      : getCharacterDefinition(gameState.playerWizard.characterId)?.name;
+    const aiName = this.onlineMatch
+      ? (this.onlineMatch.isHost ? this.onlineMatch.opponent.name : this.multiplayer?.guest.name)
+      : getCharacterDefinition(gameState.aiWizard.characterId)?.name;
     
     // Update renderer with game state
     this.renderer.updateState({
@@ -2360,8 +2994,8 @@ export class Application {
         aiShieldCharges: gameState.aiWizard.shieldCharges,
         playerCharacter: gameState.playerWizard.characterId,
         aiCharacter: gameState.aiWizard.characterId,
-        playerName: getCharacterDefinition(gameState.playerWizard.characterId)?.name,
-        aiName: getCharacterDefinition(gameState.aiWizard.characterId)?.name,
+        playerName,
+        aiName,
         playerStatus: gameState.playerWizard.statusEffect,
         aiStatus: gameState.aiWizard.statusEffect,
         playerStatusTime: gameState.playerWizard.statusTimeRemaining,
@@ -2389,8 +3023,8 @@ export class Application {
       aiShieldCharges: gameState.aiWizard.shieldCharges,
       playerCharacter: gameState.playerWizard.characterId,
       aiCharacter: gameState.aiWizard.characterId,
-      playerName: getCharacterDefinition(gameState.playerWizard.characterId)?.name,
-      aiName: getCharacterDefinition(gameState.aiWizard.characterId)?.name,
+      playerName,
+      aiName,
       playerStatus: gameState.playerWizard.statusEffect,
       aiStatus: gameState.aiWizard.statusEffect,
       playerStatusTime: gameState.playerWizard.statusTimeRemaining,
@@ -2417,8 +3051,8 @@ export class Application {
       aiShieldCharges: gameState.aiWizard.shieldCharges,
       playerCharacter: gameState.playerWizard.characterId,
       aiCharacter: gameState.aiWizard.characterId,
-      playerName: getCharacterDefinition(gameState.playerWizard.characterId)?.name,
-      aiName: getCharacterDefinition(gameState.aiWizard.characterId)?.name,
+      playerName,
+      aiName,
       playerStatus: gameState.playerWizard.statusEffect,
       aiStatus: gameState.aiWizard.statusEffect,
       playerStatusTime: gameState.playerWizard.statusTimeRemaining,
@@ -2473,6 +3107,7 @@ export class Application {
    * Handle application errors
    */
   private handleError(error: unknown): void {
+    this.hideMagicLoading();
     this.state = AppState.ERROR;
     
     const message = error instanceof Error ? error.message : String(error);
@@ -2495,6 +3130,7 @@ export class Application {
     
     // Reset state for retry
     this.state = AppState.NOT_STARTED;
+    void this.multiplayer?.setStatus('available');
   }
 
   /**
@@ -2514,6 +3150,8 @@ export class Application {
     this.removeAudioUnlockListeners();
     this.audioManager.dispose();
     this.poseDetector.dispose();
+    void this.multiplayer?.disconnect();
+    this.multiplayer = null;
     
     // Clean up tuning UI if it exists
     if (this.tuningUI) {
@@ -2538,7 +3176,8 @@ export class Application {
       this.spellOverlay.parentNode.removeChild(this.spellOverlay);
       this.spellOverlay = null;
     }
-    
+
+    this.hideMagicLoading();
     this.state = AppState.NOT_STARTED;
     console.log('Application stopped');
   }

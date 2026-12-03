@@ -39,11 +39,18 @@ Choose one wizard before each duel. The AI then chooses a different wizard.
 
 Each wizard has original idle and spell-casting artwork.
 
+## Online Duels
+
+The home lobby shows other players who are ready to duel.
+
+Choose a player, send a challenge, and wait for acceptance. Both players choose wizards before the shared match begins. Guest names last only for the current browser session, and no account is required.
+
 ## Game Features
 
 - Five original playable wizards
 - Four gesture-cast spells
 - Adaptive AI opponent
+- Anonymous player challenges through the online lobby
 - Haunted arenas that change between matches
 - Health, mana, scoring, combos, and round timer
 - Spell impacts, fire, frost, lightning, and shield effects

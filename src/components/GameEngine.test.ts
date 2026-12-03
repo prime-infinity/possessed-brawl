@@ -593,3 +593,20 @@ describe('Character powers', () => {
     expect(engine.getPlayerWizard().mana).toBe(60);
   });
 });
+
+
+describe('Network state snapshots', () => {
+  it('replaces local state with a detached remote snapshot', () => {
+    const host = new GameEngine();
+    host.initialize({ playerCharacter: 'mana-lisa', aiCharacter: 'nikola-zapla' });
+    host.startRound();
+    host.applyDamage('ai', 20);
+
+    const guest = new GameEngine();
+    guest.initialize();
+    guest.replaceState(host.getState() as any);
+
+    expect(guest.getAIWizard().health).toBe(80);
+    expect(guest.getPlayerWizard().characterId).toBe('mana-lisa');
+  });
+});

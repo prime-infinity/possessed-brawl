@@ -1,7 +1,7 @@
 {
   "name": "possessed-brawl",
   "version": "1.0.0",
-  "description": "Browser-based stick-figure fighting game controlled through webcam pose detection",
+  "description": "Gesture-controlled wizard duels with AI and anonymous online challenges",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -39,6 +39,7 @@
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.2.2",
+    "@supabase/supabase-js": "^2.120.0",
     "shape-detector": "^0.2.1"
   }
 }

@@ -9,6 +9,8 @@
   <meta name="theme-color" content="#090710" />
   <meta name="description" content="Spell Duel - A webcam-controlled wizard duel game" />
   <title>Spell Duel</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://storage.googleapis.com" crossorigin />
   <style>
     * {
       margin: 0;
@@ -410,6 +412,154 @@
     .game-button-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
     .game-button-row .game-button { margin-top: 20px; }
 
+    .lobby-panel { width: min(840px, 94vw); }
+    .lobby-grid {
+      display: grid;
+      grid-template-columns: minmax(220px, .8fr) minmax(300px, 1.2fr);
+      gap: 12px;
+      margin-top: 18px;
+      text-align: left;
+    }
+    .lobby-section {
+      min-height: 190px;
+      padding: 16px;
+      border: 1px solid rgba(145, 232, 255, .16);
+      border-radius: 12px;
+      background: rgba(6, 12, 22, .54);
+    }
+    .lobby-section-title {
+      color: var(--ui-cyan);
+      font-size: 10px;
+      font-weight: 850;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .lobby-solo-actions { display: grid; gap: 8px; margin-top: 12px; }
+    .lobby-solo-actions .game-button { width: 100%; margin: 0; }
+    .online-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .guest-badge {
+      max-width: 145px;
+      overflow: hidden;
+      color: var(--ui-muted);
+      font-size: 9px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .online-list { display: grid; gap: 7px; margin-top: 12px; max-height: 154px; overflow: auto; }
+    .online-player {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid rgba(145, 232, 255, .13);
+      border-radius: 9px;
+      background: rgba(145, 232, 255, .05);
+    }
+    .online-player-name { color: var(--ui-text); font-size: 11px; font-weight: 750; }
+    .online-dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--ui-green); box-shadow: 0 0 8px rgba(84, 214, 161, .8); }
+    .challenge-button,
+    button.challenge-button {
+      min-width: 78px;
+      min-height: 28px;
+      margin: 0;
+      padding: 5px 10px;
+      font-size: 9px;
+    }
+    .lobby-message { margin-top: 9px !important; color: var(--ui-muted) !important; font-size: 9px !important; }
+    .online-empty { padding: 22px 8px; color: var(--ui-muted); font-size: 10px; text-align: center; }
+    .challenge-actions { display: flex; justify-content: center; gap: 8px; }
+    .challenge-actions .game-button { margin-top: 14px; }
+    .character-card.is-rival {
+      border-color: var(--character-accent, var(--ui-pink));
+      box-shadow: 0 0 24px color-mix(in srgb, var(--character-accent, var(--ui-pink)) 30%, transparent);
+      transform: translateY(-3px);
+    }
+    .character-card.is-rival::after {
+      content: 'RIVAL';
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      padding: 3px 6px;
+      border-radius: 999px;
+      color: #08111d;
+      background: var(--character-accent, var(--ui-pink));
+      font-size: 7px;
+      font-weight: 900;
+      letter-spacing: .08em;
+    }
+
+    .magic-loading-overlay {
+      z-index: 13000;
+      background:
+        radial-gradient(circle at 50% 46%, rgba(85, 207, 255, .16), transparent 36%),
+        rgba(3, 6, 13, .94);
+      backdrop-filter: blur(10px);
+    }
+    .magic-loading-panel { width: min(430px, 90vw); overflow: hidden; }
+    .magic-loading-stage {
+      position: relative;
+      width: min(280px, 72vw);
+      height: 210px;
+      margin: 8px auto 4px;
+    }
+    .magic-loading-wizard {
+      position: absolute;
+      left: 50%;
+      bottom: 26px;
+      width: 158px;
+      height: 192px;
+      transform: translateX(-61%);
+      object-fit: contain;
+      filter: drop-shadow(0 12px 18px rgba(0, 0, 0, .5));
+      animation: loading-wizard-bob 1.8s ease-in-out infinite;
+    }
+    .magic-cauldron {
+      position: absolute;
+      right: 22px;
+      bottom: 12px;
+      width: 112px;
+      height: 96px;
+      filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .6));
+    }
+    .magic-bubble {
+      position: absolute;
+      right: var(--bubble-right);
+      bottom: 82px;
+      width: var(--bubble-size);
+      height: var(--bubble-size);
+      border: 2px solid rgba(185, 255, 222, .88);
+      border-radius: 50%;
+      background: rgba(84, 214, 161, .22);
+      box-shadow: 0 0 12px rgba(84, 214, 161, .62);
+      animation: cauldron-bubble 1.6s ease-out infinite;
+      animation-delay: var(--bubble-delay);
+    }
+    .magic-loading-rune {
+      width: 30px;
+      height: 30px;
+      margin: 4px auto 10px;
+      border: 2px solid rgba(145, 232, 255, .22);
+      border-top-color: var(--ui-cyan);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    .magic-loading-copy {
+      min-height: 22px;
+      color: var(--ui-gold);
+      font-size: 12px;
+      font-weight: 750;
+    }
+    @keyframes loading-wizard-bob {
+      0%, 100% { transform: translateX(-61%) translateY(0) rotate(-1deg); }
+      50% { transform: translateX(-61%) translateY(-5px) rotate(1deg); }
+    }
+    @keyframes cauldron-bubble {
+      0% { opacity: 0; transform: translateY(0) scale(.55); }
+      25% { opacity: 1; }
+      100% { opacity: 0; transform: translateY(-70px) scale(1.08); }
+    }
+
     .practice-emoji { margin: 8px 0; font-size: clamp(28px, 6vw, 44px); }
 
     .practice-canvas {
@@ -705,6 +855,8 @@
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+      .magic-loading-wizard, .magic-bubble, .magic-loading-rune { animation: none !important; }
+      .magic-bubble { opacity: .7; }
     }
 
     @media (max-height: 520px) {
@@ -716,7 +868,7 @@
   </style>
 </head>
 <body>
-  <button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="true">Sound On</button>
+  <button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="false">Tap for Sound</button>
 
   <!-- Rotate to landscape prompt - Requirement 1.5 -->
   <div id="rotate-prompt">
@@ -738,15 +890,31 @@
   <div id="app">
     <!-- Loading/Permission Screen -->
     <div id="loading-screen" class="screen active">
-      <div class="menu-panel">
+      <div class="menu-panel lobby-panel">
         <div class="game-kicker">Kiroween presents</div>
         <h1 class="game-title">Spell Duel</h1>
         <p class="game-copy">Cast spells with your hand gestures.</p>
-        <p class="game-subtle">Webcam required · Best played in landscape</p>
-        <div class="game-button-row">
-          <button id="start-btn" class="game-button">Start Game</button>
-          <button id="practice-btn" class="game-button game-button--secondary">Practice Spells</button>
+        <div class="lobby-grid">
+          <section class="lobby-section">
+            <div class="lobby-section-title">Solo duel</div>
+            <p class="game-subtle">Fight the adaptive AI wizard.</p>
+            <div class="lobby-solo-actions">
+              <button id="start-btn" class="game-button">Play AI</button>
+              <button id="practice-btn" class="game-button game-button--secondary">Practice Spells</button>
+            </div>
+          </section>
+          <section class="lobby-section">
+            <div class="online-heading">
+              <div class="lobby-section-title">Online players</div>
+              <div id="guest-name" class="guest-badge">Connecting…</div>
+            </div>
+            <div id="online-player-list" class="online-list" aria-live="polite">
+              <div class="online-empty">Connecting to the haunted lobby…</div>
+            </div>
+            <p id="lobby-message" class="lobby-message">No account needed.</p>
+          </section>
         </div>
+        <p class="game-subtle">Webcam required · Best played in landscape</p>
         <div id="error-message"></div>
       </div>
     </div>

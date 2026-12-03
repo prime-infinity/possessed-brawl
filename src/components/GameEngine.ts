@@ -599,6 +599,19 @@ export class GameEngine {
   }
 
   /**
+   * Replace local state with an authoritative network snapshot.
+   */
+  public replaceState(state: GameState): void {
+    this.state = {
+      ...state,
+      playerWizard: { ...state.playerWizard },
+      aiWizard: { ...state.aiWizard }
+    };
+    this.pendingPlayerImpact = null;
+    this.pendingAIImpact = null;
+  }
+
+  /**
    * Get player wizard state
    */
   public getPlayerWizard(): Readonly<WizardState> {

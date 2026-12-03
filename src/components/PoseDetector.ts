@@ -45,6 +45,10 @@ const DEFAULT_CONFIG: PoseDetectorConfig = {
   mirrorDisplay: true
 };
 
+const MEDIAPIPE_VISION_VERSION = '1.2.2';
+const MEDIAPIPE_WASM_PATH = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VISION_VERSION}/wasm`;
+const POSE_MODEL_PATH = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+
 /**
  * PoseDetector implementation for webcam pose detection
  * 
@@ -57,10 +61,22 @@ export class PoseDetector {
   private previousLandmarks: Landmarks | null = null;
   private isInitialized = false;
   private poseLandmarker: PoseLandmarker | null = null;
+  private mediaPipeLoadPromise: Promise<void> | null = null;
   private useMockData = false;
 
   constructor(config: Partial<PoseDetectorConfig> = {}) {
     this.config = { ...DEFAULT_CONFIG, ...config };
+  }
+
+  /**
+   * Begin downloading MediaPipe before camera access is needed.
+   */
+  async preload(): Promise<void> {
+    if (this.poseLandmarker) return;
+    if (!this.mediaPipeLoadPromise) {
+      this.mediaPipeLoadPromise = this.initializeMediaPipe();
+    }
+    await this.mediaPipeLoadPromise;
   }
 
   /**
@@ -80,9 +96,8 @@ export class PoseDetector {
     }
 
     try {
-      // Initialize MediaPipe Pose first
-      // **Validates: Requirement 1.2** - use MediaPipe Pose JavaScript library
-      await this.initializeMediaPipe();
+      // Finish the early MediaPipe download before opening the camera.
+      await this.preload();
 
       // Request webcam access with mobile-appropriate constraints
       // **Validates: Requirement 1.1** - capture webcam input at target fps
@@ -203,23 +218,20 @@ export class PoseDetector {
   /**
    * Initialize MediaPipe Pose with lite model for mobile performance
    * 
-   * Loads MediaPipe Pose library and configures for waist-up detection.
-   * Falls back to mock data mode if initialization fails.
+   * Loads the pinned MediaPipe runtime and pose model.
    * 
    * **Validates: Requirements 1.2, 1.3**
    */
   private async initializeMediaPipe(): Promise<void> {
     try {
       // Load MediaPipe Vision tasks
-      const vision = await FilesetResolver.forVisionTasks(
-        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
-      );
+      const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_PATH);
 
       // Create PoseLandmarker with lite model for mobile performance
       // **Validates: Requirement 1.3** - extract waist-up body landmarks
       this.poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
         baseOptions: {
-          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',
+          modelAssetPath: POSE_MODEL_PATH,
           delegate: 'GPU' // Use GPU acceleration if available
         },
         runningMode: 'VIDEO',
@@ -231,13 +243,13 @@ export class PoseDetector {
 
       console.log('MediaPipe Pose initialized successfully');
     } catch (error) {
-      // Fall back to mock data mode for development
-      console.error('MediaPipe initialization failed, falling back to mock data mode:', error);
-      this.useMockData = true;
+      console.error('MediaPipe initialization failed:', error);
       this.poseLandmarker = null;
-      
-      // Don't throw error - allow initialization to continue with mock data
-      console.warn('PoseDetector will return null landmarks until MediaPipe is available');
+      this.mediaPipeLoadPromise = null;
+      throw new PoseDetectorError(
+        PoseDetectorErrorType.INITIALIZATION_FAILED,
+        'Could not load the pose detection files. Check your connection and try again.'
+      );
     }
   }
 
@@ -499,6 +511,7 @@ export class PoseDetector {
     // Clear state
     this.previousLandmarks = null;
     this.isInitialized = false;
+    this.mediaPipeLoadPromise = null;
     this.useMockData = false;
 
     console.log('PoseDetector disposed');

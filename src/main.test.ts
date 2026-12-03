@@ -174,6 +174,24 @@ describe('Application', () => {
     });
   });
 
+  describe('audio controls', () => {
+    it('shows sound on only after playback starts', async () => {
+      Object.defineProperty(HTMLMediaElement.prototype, 'play', {
+        configurable: true,
+        value: vi.fn().mockResolvedValue(undefined)
+      });
+      const soundButton = document.createElement('button');
+      soundButton.id = 'sound-toggle';
+      soundButton.textContent = 'Tap for Sound';
+      document.body.appendChild(soundButton);
+      new Application();
+
+      expect(soundButton.textContent).toBe('Tap for Sound');
+      soundButton.click();
+      await vi.waitFor(() => expect(soundButton.textContent).toBe('Sound On'));
+    });
+  });
+
   describe('spell feedback', () => {
     it('should use a small nonblocking toast', () => {
       const app = new Application();
@@ -190,6 +208,26 @@ describe('Application', () => {
       expect(toast).not.toBeNull();
       expect(toast?.classList.contains('game-overlay')).toBe(false);
       expect(toast?.style.display).toBe('flex');
+    });
+  });
+
+  describe('magic loading screen', () => {
+    it('shows changing cauldron messages during startup', () => {
+      vi.useFakeTimers();
+      const app = new Application();
+
+      (app as any).showMagicLoading();
+      const overlay = document.getElementById('magic-loading-overlay');
+      const firstMessage = overlay?.querySelector('.magic-loading-copy')?.textContent;
+      expect(overlay).not.toBeNull();
+      expect(overlay?.querySelector('.magic-cauldron')).not.toBeNull();
+
+      vi.advanceTimersByTime(2200);
+      expect(overlay?.querySelector('.magic-loading-copy')?.textContent).not.toBe(firstMessage);
+
+      (app as any).hideMagicLoading();
+      expect(document.getElementById('magic-loading-overlay')).toBeNull();
+      vi.useRealTimers();
     });
   });
 
@@ -242,5 +280,79 @@ describe('Application', () => {
       warningElement = document.getElementById('performance-warning');
       expect(warningElement).toBeNull();
     });
+  });
+});
+
+
+describe('online duel flow', () => {
+  beforeEach(() => {
+    setupMockDOM();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    cleanupMockDOM();
+  });
+
+  it('syncs both character choices before starting', async () => {
+    const app = new Application();
+    const sendMatchEvent = vi.fn(async () => undefined);
+    (app as any).multiplayer = {
+      guest: { id: 'host', name: 'MoonOwl' },
+      setStatus: vi.fn(async () => undefined),
+      joinMatch: vi.fn(async () => undefined),
+      sendMatchEvent
+    };
+    const opponent = {
+      id: 'rival', name: 'FrostFox', status: 'available', joinedAt: 1
+    };
+
+    await (app as any).beginOnlineMatch('match-one', true, opponent);
+    const firstCard = document.querySelector('.character-card') as HTMLButtonElement;
+    firstCard.click();
+    await Promise.resolve();
+    (app as any).handleMatchEvent({
+      type: 'character_selected',
+      senderId: 'rival',
+      data: { characterId: 'mana-lisa' }
+    });
+
+    expect(sendMatchEvent).toHaveBeenCalledWith(
+      'character_selected',
+      expect.objectContaining({ characterId: 'scorchard-brim' })
+    );
+    expect((app as any).onlineMatch.remoteCharacter).toBe('mana-lisa');
+    expect(document.querySelector('.character-reveal')?.textContent).toContain('vs');
+  });
+
+  it('lets the host validate a remote spell', () => {
+    const app = new Application();
+    const sendMatchEvent = vi.fn(async () => undefined);
+    (app as any).multiplayer = {
+      guest: { id: 'host', name: 'MoonOwl' },
+      sendMatchEvent
+    };
+    (app as any).onlineMatch = {
+      matchId: 'match-one',
+      isHost: true,
+      opponent: { id: 'rival', name: 'FrostFox' },
+      localCharacter: 'mana-lisa',
+      remoteCharacter: 'scorchard-brim',
+      stateBroadcastTimer: 0
+    };
+    (app as any).initializeOnlineGameplayComponents();
+
+    (app as any).handleMatchEvent({
+      type: 'cast_spell',
+      senderId: 'rival',
+      data: { spell: 'fireball' }
+    });
+
+    expect((app as any).gameEngine.getAIWizard().currentCast).toBe('fireball');
+    expect(sendMatchEvent).toHaveBeenCalledWith(
+      'cast_result',
+      expect.objectContaining({ success: true, spell: 'fireball' })
+    );
   });
 });

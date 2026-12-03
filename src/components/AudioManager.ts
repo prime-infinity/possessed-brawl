@@ -30,6 +30,7 @@ export class AudioManager {
   private requestedMode: MusicMode = 'setup';
   private muted = false;
   private unlocked = false;
+  private unlockPromise: Promise<boolean> | null = null;
 
   constructor() {
     if (typeof Audio === 'undefined') return;
@@ -52,8 +53,22 @@ export class AudioManager {
 
   public async unlock(): Promise<boolean> {
     if (typeof Audio === 'undefined') return false;
-    this.unlocked = true;
-    return this.playRequestedMusic();
+    if (this.unlocked) return true;
+    if (this.unlockPromise) return this.unlockPromise;
+
+    this.unlockPromise = this.playRequestedMusic()
+      .then(started => {
+        this.unlocked = started;
+        const requestedTrack = this.musicTracks.get(this.requestedMode);
+        if (started && requestedTrack && this.currentMusic !== requestedTrack) {
+          void this.playRequestedMusic();
+        }
+        return started;
+      })
+      .finally(() => {
+        this.unlockPromise = null;
+      });
+    return this.unlockPromise;
   }
 
   public setMusicMode(mode: MusicMode): void {
@@ -136,6 +151,7 @@ export class AudioManager {
     this.activeEffects.clear();
     this.currentMusic = null;
     this.unlocked = false;
+    this.unlockPromise = null;
   }
 
   private readyForSound(): boolean {
