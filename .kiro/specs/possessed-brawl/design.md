@@ -1,6 +1,6 @@
 # Design Document: Spell Duel (Simplified Architecture)
 
-> **Implementation status note (December 2026):** This document preserves the design used for the first playable wizard duel. Later Kiro Crew work added authored idle and casting SVGs, haunted arena rotation, character selection and powers, file-based audio, impact-timed damage, status effects, and a unified responsive interface. The current completed work is tracked in `tasks.md`.
+> **Implementation status note (December 2026):** This document preserves the design used for the first playable wizard duel. Later Kiro Crew work added authored idle and casting SVGs, haunted arena rotation, character selection and powers, file-based audio, impact-timed damage, status effects, anonymous online player duels through Supabase Realtime, early MediaPipe loading, and a unified responsive interface. The current completed work is tracked in `tasks.md`.
 
 ## Overview
 
@@ -1243,3 +1243,51 @@ User tests casting all four spells using both default and trained templates, con
 **Document Version:** 1.0 (Spell Duel Pivot)  
 **Last Updated:** 2025-01-XX  
 **Status:** Draft - Awaiting Stage 1 Implementation
+
+
+## Kiro Crew Design Extension: Anonymous Online Duels
+
+Kiro Crew added online player-versus-player support after the first AI-only game was complete.
+
+### Runtime Services
+
+- **Supabase Realtime Presence** keeps the temporary online guest list.
+- **Supabase Realtime Broadcast** carries challenges, character choices, spell requests, cast results, state snapshots, and leave events.
+- **No Supabase Auth** is used.
+- **No database tables** are used.
+- **No custom Node.js server** is used.
+
+### Guest Identity
+
+Each browser tab creates a random guest identifier and a generated wizard name. The identity is stored in `sessionStorage`, lasts only for that browser session, and has no password or persistent profile.
+
+### Lobby Flow
+
+```text
+Open game
+  -> Join lobby Presence channel
+  -> Show available guests
+  -> Challenge one guest
+  -> Accept or decline
+  -> Join a random match channel
+```
+
+Guests publish `available` or `busy` presence. Busy guests remain connected but do not appear as challenge targets.
+
+### Match Authority
+
+The challenger acts as the host. The host runs the authoritative Game_Engine, validates both players' spell casts, advances the timer and effects, and broadcasts state snapshots every 100 milliseconds.
+
+The challenged player sends cast requests and renders the latest host snapshot. This keeps health, mana, status effects, shield charges, animations, scores, and the round result aligned.
+
+### Character Selection
+
+Both clients join the match channel before character selection. Each client broadcasts its selected character. The game starts only after both character choices are known.
+
+### Disconnect Handling
+
+Each match channel uses Presence. A short delay prevents brief reconnects from ending a duel. A confirmed leave ends the match and awards the remaining player a victory.
+
+### Security Boundary
+
+Guest names, challenge messages, and match messages are untrusted public-channel data. The UI inserts guest names with `textContent`, not HTML. The publishable key is stored in environment settings. Secret keys and database credentials are never shipped to the browser.

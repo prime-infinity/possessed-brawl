@@ -69,3 +69,5 @@ Third-party acknowledgements appear in [CREDITS.md](CREDITS.md).
 ## Kiroween 2026
 
 Spell Duel was created for the Kiroween 2026 hackathon.
+
+Kiro Crew was used to add online player duels and later game features.

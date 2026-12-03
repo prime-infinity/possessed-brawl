@@ -1,6 +1,6 @@
 # Requirements Document
 
-> **Implementation status note (December 2026):** This document preserves the approved requirements used for the first playable wizard duel. Later Kiro Crew work added authored SVG wizard characters, five haunted arenas, character selection and powers, file-based music and sound effects, timed hit states, and a unified responsive interface. It also removed player-facing confidence scores and replaced the planned procedural audio. See `tasks.md` for the current feature record.
+> **Implementation status note (December 2026):** This document preserves the approved requirements used for the first playable wizard duel. Later Kiro Crew work added authored SVG wizard characters, five haunted arenas, character selection and powers, file-based music and sound effects, timed hit states, anonymous online player duels, early MediaPipe loading, and a unified responsive interface. It also removed player-facing confidence scores and replaced the planned procedural audio. See `tasks.md` for the current feature record.
 
 ## Introduction
 
@@ -374,3 +374,38 @@ The system is built in three stages:
 3. THE Game_Engine SHALL update state without calling Renderer methods
 4. THE Game_Engine SHALL emit state change events that the Renderer subscribes to
 5. WHEN visual assets are replaced, THE Game_Engine logic SHALL remain unchanged
+
+
+## Kiro Crew Requirement Extension: Anonymous Online Duels
+
+This extension records multiplayer work added after the original requirements were approved.
+
+### Online Lobby
+
+1. THE Application SHALL keep the existing AI duel option.
+2. THE Application SHALL show other available browser guests in an online lobby.
+3. THE Application SHALL create a temporary guest name without registration.
+4. THE Application SHALL NOT require an account, password, profile, or database record.
+5. THE Application SHALL let a player challenge one specific online guest.
+6. THE challenged guest SHALL be able to accept or decline.
+7. THE lobby SHALL hide guests who are already busy.
+
+### Online Match
+
+1. BOTH players SHALL choose a wizard before combat starts.
+2. THE match SHALL synchronize character choices through Supabase Realtime Broadcast.
+3. THE match host SHALL own the authoritative Game_Engine state.
+4. THE guest SHALL send spell requests to the host.
+5. THE host SHALL validate mana, cast locks, and status effects.
+6. THE host SHALL broadcast game-state snapshots to the guest.
+7. BOTH clients SHALL render the same health, mana, casts, effects, timer, and winner.
+8. WHEN one guest disconnects, THE remaining player SHALL receive a victory message.
+9. THE webcam feed and pose landmarks SHALL remain on each player's device.
+
+### Realtime Limits
+
+1. THE feature SHALL use public Realtime channels with the Supabase publishable key.
+2. THE feature SHALL use Presence only for slow-changing lobby state.
+3. THE feature SHALL use Broadcast for challenges and match events.
+4. THE feature SHALL use long random match identifiers.
+5. THE project accepts that public channels provide limited access control without accounts.
